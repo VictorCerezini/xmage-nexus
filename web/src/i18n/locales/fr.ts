@@ -1087,6 +1087,8 @@ export const fr: TranslationSchema = {
     auto_starting_player: 'Premier joueur automatique',
     smart_stops: 'Arrêts intelligents',
     smart_stops_hint: 'Passe la priorité automatiquement sauf si vous pouvez jouer quelque chose (terrain, sort ou capacité) ou avez une décision de combat. Prioritaire sur le passage automatique.',
+    stack_skip_stops_on_new: "F10 s'arrête aux nouveaux déclenchements pendant votre tour",
+    stack_skip_stops_on_new_hint: "Pendant votre propre tour, F10 s'arrête chaque fois que quelque chose de nouveau arrive sur la pile, pour que vous puissiez répondre. Désactivez-le pour que F10 continue de passer jusqu'à ce que la pile soit vide, même si des capacités déclenchées continuent de s'y ajouter. Pendant le tour des autres, F10 passe toujours jusqu'à ce que la pile soit vide.",
     rewind_setting: 'Enregistrer l\'historique du plateau (rewind)',
     rewind_setting_hint: 'Garde une capture du plateau à chaque étape pour revenir en arrière et le lire tel qu\'il était. En mémoire seulement, rien n\'est envoyé ; effacé à la fin de la partie ou si vous le désactivez.',
     recap_setting: 'Afficher le récapitulatif du tour',

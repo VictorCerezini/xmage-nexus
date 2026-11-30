@@ -47,6 +47,9 @@ final class GameCommands {
             }
             userData.setUserSkipPrioritySteps(skips);
         }
+        // "Stack resolved" (F10) on your own turn: on, it stops at each new object on the stack (the
+        // engine default); off, it passes until the stack is empty, also while triggers keep adding to it
+        userData.getUserSkipPrioritySteps().setStopOnStackNewObjects(JsonArgs.getBool(args, "stopOnStackNewObjects", true));
         return userData;
     }
 

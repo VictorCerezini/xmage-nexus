@@ -1085,6 +1085,8 @@ export const en = {
     auto_starting_player: 'Auto starting player',
     smart_stops: 'Smart stops',
     smart_stops_hint: 'Pass priority automatically unless you can play something (a land, a spell or an ability) or have a combat decision. Takes precedence over auto-pass.',
+    stack_skip_stops_on_new: 'F10 stops at new triggers on your turn',
+    stack_skip_stops_on_new_hint: "On your own turn, \"Stack resolved\" (F10) stops each time something new goes on the stack, so you can answer it. Turn it off to let F10 pass until the stack is empty, also while triggers keep adding to it. On other players' turns F10 always passes until the stack is empty.",
     rewind_setting: 'Record board history (rewind)',
     rewind_setting_hint: 'Keep a snapshot of the board at every step so you can scrub back and read it as it was. Memory only, nothing is sent; cleared when the game ends or you turn it off.',
     recap_setting: 'Show the turn recap',

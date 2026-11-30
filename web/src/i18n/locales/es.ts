@@ -1087,6 +1087,8 @@ export const es: TranslationSchema = {
     auto_starting_player: 'Jugador inicial automático',
     smart_stops: 'Paradas inteligentes',
     smart_stops_hint: 'Pasa la prioridad automáticamente salvo que puedas jugar algo (una tierra, un hechizo o una habilidad) o tengas una decisión de combate. Tiene prioridad sobre el pase automático.',
+    stack_skip_stops_on_new: 'F10 se detiene con nuevos disparos en tu turno',
+    stack_skip_stops_on_new_hint: 'En tu propio turno, «Pila resuelta» (F10) se detiene cada vez que algo nuevo entra en la pila, para que puedas responder. Desactívalo para que F10 siga pasando hasta que la pila quede vacía, aunque sigan entrando habilidades disparadas. En los turnos de los demás, F10 siempre pasa hasta que la pila queda vacía.',
     rewind_setting: 'Guardar historial del tablero (rewind)',
     rewind_setting_hint: 'Guarda una captura del tablero en cada paso para volver atrás y leerlo como estaba. Solo en memoria, no se envía nada; se borra al acabar la partida o al desactivarlo.',
     recap_setting: 'Mostrar el resumen del turno',

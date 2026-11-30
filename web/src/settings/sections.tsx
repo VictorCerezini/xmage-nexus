@@ -564,6 +564,14 @@ export function GameplaySection() {
           hint={t('game', 'smart_stops_hint')}
         />
         <SwitchRow
+          id="stack-skip-stops-on-new"
+          checked={settings.stackSkipStopsOnNew}
+          onChange={(v) => setSetting('stackSkipStopsOnNew', v)}
+          label={t('game', 'stack_skip_stops_on_new')}
+          hint={t('game', 'stack_skip_stops_on_new_hint')}
+          testId="settings-stack-skip-stops-on-new"
+        />
+        <SwitchRow
           id="auto-starting-player"
           checked={settings.autoStartingPlayer}
           onChange={(v) => setSetting('autoStartingPlayer', v)}

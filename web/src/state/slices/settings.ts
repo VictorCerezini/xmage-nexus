@@ -1,4 +1,4 @@
-import { loadAutoAnswers, loadChoiceMemory, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAppearanceSettings, loadManaPayment, loadHandRequestsAllowed, loadPhaseStops, loadGameLogAutoSave, loadBrowserNotifications, loadBoardRewind, loadTurnRecap, loadSmartStops, loadGameplayPreset, loadDeckStacksScale, loadDeckEditorView, loadDeckStacksGroup, loadDeckStacksSort, loadDeckStacksCopies, loadDeckEditorDrawer, loadDeckStacksSeparateCreatures } from '../persistence'
+import { loadAutoAnswers, loadChoiceMemory, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAppearanceSettings, loadManaPayment, loadHandRequestsAllowed, loadPhaseStops, loadGameLogAutoSave, loadBrowserNotifications, loadBoardRewind, loadTurnRecap, loadSmartStops, loadStackSkipStopsOnNew, loadGameplayPreset, loadDeckStacksScale, loadDeckEditorView, loadDeckStacksGroup, loadDeckStacksSort, loadDeckStacksCopies, loadDeckEditorDrawer, loadDeckStacksSeparateCreatures } from '../persistence'
 import type { ZoomLevel, ManaPaymentStored, DeckEditorView, DeckStacksGroup, DeckStacksSort, DeckStacksCopies } from '../persistence'
 import type { PhaseStops } from '../../net/commands'
 import type { PrioritySoundMode } from '../../audio/prioritySound'
@@ -16,6 +16,8 @@ export interface SettingsState {
   autoStartingPlayer: boolean
   appearance: AppearanceChoice
   smartStops: boolean
+  /** "Stack resolved" (F10) stops at each new object on the stack on my own turn (XMage's default). */
+  stackSkipStopsOnNew: boolean
   deckStacksScale: number
   deckEditorView: DeckEditorView
   deckStacksGroup: DeckStacksGroup
@@ -113,6 +115,7 @@ export const initialSettings: SettingsSlice = {
   settings: {
     autoStartingPlayer: false,
     smartStops: loadSmartStops(),
+    stackSkipStopsOnNew: loadStackSkipStopsOnNew(),
     deckStacksScale: loadDeckStacksScale(),
     deckEditorView: loadDeckEditorView(),
     deckStacksGroup: loadDeckStacksGroup(),

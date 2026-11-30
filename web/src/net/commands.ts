@@ -364,11 +364,17 @@ export interface PhaseStops {
 export interface ServerPreferences {
   phases: PhaseStops
   confirmEmptyManaPool: boolean
+  /** "Stack resolved" (F10) stops at each new object on the stack on my own turn. */
+  stopOnStackNewObjects: boolean
 }
 
 /** Always every field: the server replaces the whole UserData (see `pushServerPreferences`). */
 export async function updatePreferences(prefs: ServerPreferences) {
-  return getGateway().send('updatePreferences', { phases: prefs.phases, confirmEmptyManaPool: prefs.confirmEmptyManaPool })
+  return getGateway().send('updatePreferences', {
+    phases: prefs.phases,
+    confirmEmptyManaPool: prefs.confirmEmptyManaPool,
+    stopOnStackNewObjects: prefs.stopOnStackNewObjects,
+  })
 }
 
 export async function quitMatch(gameId: string) {

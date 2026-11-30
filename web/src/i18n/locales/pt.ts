@@ -1087,6 +1087,8 @@ export const pt: TranslationSchema = {
     auto_starting_player: 'Jogador inicial automático',
     smart_stops: 'Paradas inteligentes',
     smart_stops_hint: 'Passa a prioridade automaticamente, a menos que você possa jogar algo (terreno, mágica ou habilidade) ou tenha uma decisão de combate. Tem precedência sobre o passe automático.',
+    stack_skip_stops_on_new: 'F10 para em novos disparos no seu turno',
+    stack_skip_stops_on_new_hint: 'No seu próprio turno, "Pilha resolvida" (F10) para sempre que algo novo entra na pilha, para você poder responder. Desligue para que F10 continue passando até a pilha esvaziar, mesmo com habilidades disparadas sendo adicionadas sem parar. Nos turnos dos outros jogadores, F10 sempre passa até a pilha esvaziar.',
     rewind_setting: 'Gravar histórico do tabuleiro (rewind)',
     rewind_setting_hint: 'Guarda uma captura do tabuleiro a cada passo para voltar e lê-lo como estava. Só em memória, nada é enviado; apagado ao fim da partida ou ao desativar.',
     recap_setting: 'Mostrar o resumo do turno',

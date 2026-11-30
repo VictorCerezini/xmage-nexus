@@ -6,7 +6,7 @@ import { getState, setState, addLog } from './state'
 import { applyGameplayPreset, handleMessage, maybeAutoPass, reset, setSetting, returnToLobby, enterTableChat, exitTableChat, openStagingTable, leaveStagingTable, enterTournamentChat, exitTournamentChat } from './store'
 import { handleWatchGame } from './events/game'
 import { getTableChatId, getTournamentChatId, joinChat, leaveChat } from '../net/commands'
-import { loadActiveGame, loadGameplayPreset, loadPhaseStops, saveGameplayPreset } from './persistence'
+import { loadActiveGame, loadGameplayPreset, loadPhaseStops, loadStackSkipStopsOnNew, saveGameplayPreset } from './persistence'
 
 vi.mock('../net/commands', () => ({
   setGateway: vi.fn(),
@@ -109,7 +109,7 @@ describe('handleMessage', () => {
     handleMessage({ type: 'event', method: 'GAME_INIT', messageId: 1, objectId: 'g-stops', data: game })
     expect(getState().settings.phaseStops).toEqual(custom)
     expect('phaseStops' in getState()).toBe(false)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: custom, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: custom, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, stopOnStackNewObjects: true })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
   })
 
@@ -135,7 +135,7 @@ describe('handleMessage', () => {
     const next = togglePhaseStop(getState().settings.phaseStops, 'yourTurn', 'upkeep')
     setSetting('phaseStops', next)
     expect(loadPhaseStops().yourTurn.upkeep).toBe(false)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: next, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: next, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, stopOnStackNewObjects: true })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
   })
 
@@ -147,13 +147,30 @@ describe('handleMessage', () => {
     setSetting('phaseStops', stops)
     vi.mocked(updatePreferences).mockClear()
     setSetting('manaPayment', { ...getState().settings.manaPayment, confirmEmptyPool: false })
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: stops, confirmEmptyManaPool: false })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: stops, confirmEmptyManaPool: false, stopOnStackNewObjects: true })
     vi.mocked(updatePreferences).mockClear()
     const more = togglePhaseStop(stops, 'yourTurn', 'endStep')
     setSetting('phaseStops', more)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false, stopOnStackNewObjects: true })
+    vi.mocked(updatePreferences).mockClear()
+    setSetting('stackSkipStopsOnNew', false)
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false, stopOnStackNewObjects: false })
+    setSetting('stackSkipStopsOnNew', true)
     setSetting('manaPayment', { ...getState().settings.manaPayment, confirmEmptyPool: true })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
+  })
+
+  it('SET-11: the F10 switch (stop at new stack objects) is on by default, saved, and reaches the running game', () => {
+    expect(getState().settings.stackSkipStopsOnNew).toBe(true)
+    const me = makePlayer({ playerId: 'p-me', name: 'Me', controlled: true })
+    handleMessage({ type: 'event', method: 'GAME_INIT', messageId: 1, objectId: 'g-f10', data: makeGameView({ players: [me] }) })
+    vi.mocked(updatePreferences).mockClear()
+    setSetting('stackSkipStopsOnNew', false)
+    expect(loadStackSkipStopsOnNew()).toBe(false)
+    expect(updatePreferences).toHaveBeenCalledWith(expect.objectContaining({ stopOnStackNewObjects: false }))
+    setSetting('stackSkipStopsOnNew', true)
+    expect(loadStackSkipStopsOnNew()).toBe(true)
+    expect(updatePreferences).toHaveBeenLastCalledWith(expect.objectContaining({ stopOnStackNewObjects: true }))
   })
 
   it('starts stack attribution fresh on GAME_INIT of another game', () => {
@@ -1644,6 +1661,7 @@ describe('applyGameplayPreset', () => {
     expect(updatePreferences).toHaveBeenCalledWith({
       phases: expect.objectContaining({ yourTurn: expect.objectContaining({ main1: true }) }),
       confirmEmptyManaPool: false,
+      stopOnStackNewObjects: true,
     })
     expect(sendPlayerAction).toHaveBeenCalledWith('UNHOLD_PRIORITY', 'g-1')
     expect(loadGameplayPreset()).toBe('simple')

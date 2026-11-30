@@ -1087,6 +1087,8 @@ export const zhs: TranslationSchema = {
     auto_starting_player: '自动选择先手',
     smart_stops: '智能停止',
     smart_stops_hint: '除非你可以使用某物（地、咒语或异能）或需要做出战斗决定，否则自动让过优先权。优先于自动让过。',
+    stack_skip_stops_on_new: '在你的回合中，F10 遇到新的触发会停下',
+    stack_skip_stops_on_new_hint: '在你自己的回合中，“堆叠结算后”（F10）每当有新的东西加入堆叠时都会停下，让你可以回应。关闭后，即使触发不断加入，F10 也会一直让过，直到堆叠清空。在其他玩家的回合中，F10 总是让过直到堆叠清空。',
     rewind_setting: '记录牌桌历史(回放)',
     rewind_setting_hint: '在每个步骤保存牌桌快照，以便回看当时的局面。仅保存在内存中，不会发送任何内容；对局结束或关闭时清除。',
     recap_setting: '显示回合回顾',

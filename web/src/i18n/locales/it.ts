@@ -1087,6 +1087,8 @@ export const it: TranslationSchema = {
     auto_starting_player: 'Giocatore iniziale automatico',
     smart_stops: 'Stop intelligenti',
     smart_stops_hint: 'Passa la priorità automaticamente a meno che tu non possa giocare qualcosa (terra, magia o abilità) o abbia una decisione di combattimento. Ha la precedenza sul passaggio automatico.',
+    stack_skip_stops_on_new: 'F10 si ferma ai nuovi innescati nel tuo turno',
+    stack_skip_stops_on_new_hint: 'Nel tuo turno, F10 si ferma ogni volta che qualcosa di nuovo va in pila, così puoi rispondere. Disattivalo per far passare F10 finché la pila non è vuota, anche se continuano ad aggiungersi abilità innescate. Nei turni degli altri F10 passa sempre finché la pila non è vuota.',
     rewind_setting: 'Registra la cronologia del campo (rewind)',
     rewind_setting_hint: 'Conserva un\'istantanea del campo a ogni passo per tornare indietro e leggerlo com\'era. Solo in memoria, non viene inviato nulla; cancellata a fine partita o se disattivi.',
     recap_setting: 'Mostra il riepilogo del turno',

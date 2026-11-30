@@ -9,6 +9,7 @@ export function serverPreferences(settings: AppState['settings']): ServerPrefere
   return {
     phases: serverPhaseStops(settings.smartStops, settings.phaseStops),
     confirmEmptyManaPool: settings.manaPayment.confirmEmptyPool,
+    stopOnStackNewObjects: settings.stackSkipStopsOnNew,
   }
 }
 

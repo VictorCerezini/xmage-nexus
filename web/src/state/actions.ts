@@ -11,7 +11,7 @@ import { decideStop } from '../game/stopPolicy'
 import { manaPaymentActions } from '../game/manaPayment'
 import { serverAutoAnswerActions } from '../game/autoAnswers'
 import { gameplayPreset, PRESET_OWNED_KEYS, type GameplayPresetId } from '../settings/gameplayPresets'
-import { clearActiveGame, saveSmartStops, saveDeckStacksScale, loadDeckStacksScale, DECK_STACKS_SCALE_KEY, saveDeckEditorView, loadDeckEditorView, DECK_EDITOR_VIEW_KEY, saveDeckStacksGroup, loadDeckStacksGroup, DECK_STACKS_GROUP_KEY, saveDeckStacksSort, loadDeckStacksSort, DECK_STACKS_SORT_KEY, saveDeckStacksCopies, loadDeckStacksCopies, DECK_STACKS_COPIES_KEY, saveDeckEditorDrawer, loadDeckEditorDrawer, DECK_EDITOR_DRAWER_KEY, saveDeckStacksSeparateCreatures, loadDeckStacksSeparateCreatures, DECK_STACKS_SEPARATE_CREATURES_KEY, saveActiveDeck, saveFxSettings, saveAudioSettings, saveMusicSettings, saveAppearanceSettings, saveAutoAnswers, saveChoiceMemory, saveManaPayment, savePhaseStops, saveGameplayPreset, applyAppearanceToDocument, APPEARANCE_KEY, FX_SETTINGS_KEY, AUDIO_SETTINGS_KEY, MUSIC_SETTINGS_KEY, AUTO_ANSWERS_KEY, CHOICE_MEMORY_KEY, MANA_PAYMENT_KEY, PHASE_STOPS_KEY, SMART_STOPS_KEY, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAutoAnswers, loadChoiceMemory, loadManaPayment, loadPhaseStops, loadSmartStops } from './persistence'
+import { clearActiveGame, saveSmartStops, saveStackSkipStopsOnNew, loadStackSkipStopsOnNew, STACK_SKIP_STOPS_ON_NEW_KEY, saveDeckStacksScale, loadDeckStacksScale, DECK_STACKS_SCALE_KEY, saveDeckEditorView, loadDeckEditorView, DECK_EDITOR_VIEW_KEY, saveDeckStacksGroup, loadDeckStacksGroup, DECK_STACKS_GROUP_KEY, saveDeckStacksSort, loadDeckStacksSort, DECK_STACKS_SORT_KEY, saveDeckStacksCopies, loadDeckStacksCopies, DECK_STACKS_COPIES_KEY, saveDeckEditorDrawer, loadDeckEditorDrawer, DECK_EDITOR_DRAWER_KEY, saveDeckStacksSeparateCreatures, loadDeckStacksSeparateCreatures, DECK_STACKS_SEPARATE_CREATURES_KEY, saveActiveDeck, saveFxSettings, saveAudioSettings, saveMusicSettings, saveAppearanceSettings, saveAutoAnswers, saveChoiceMemory, saveManaPayment, savePhaseStops, saveGameplayPreset, applyAppearanceToDocument, APPEARANCE_KEY, FX_SETTINGS_KEY, AUDIO_SETTINGS_KEY, MUSIC_SETTINGS_KEY, AUTO_ANSWERS_KEY, CHOICE_MEMORY_KEY, MANA_PAYMENT_KEY, PHASE_STOPS_KEY, SMART_STOPS_KEY, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAutoAnswers, loadChoiceMemory, loadManaPayment, loadPhaseStops, loadSmartStops } from './persistence'
 import { loadAppearanceSlice } from './slices/settings'
 import { getLanguage } from '../i18n'
 import { translateError } from '../i18n'
@@ -476,6 +476,7 @@ function persistClientSettings(next: AppState['settings'], prev: AppState['setti
   if (changed(['manaPayment'])) saveManaPayment({ ...manaPayment })
   if (changed(['phaseStops'])) savePhaseStops({ ...phaseStops })
   if (changed(['smartStops'])) saveSmartStops(smartStops)
+  if (changed(['stackSkipStopsOnNew'])) saveStackSkipStopsOnNew(next.stackSkipStopsOnNew)
   if (changed(['deckStacksScale'])) saveDeckStacksScale(next.deckStacksScale)
   if (changed(['deckEditorView'])) saveDeckEditorView(next.deckEditorView)
   if (changed(['deckStacksGroup'])) saveDeckStacksGroup(next.deckStacksGroup)
@@ -503,6 +504,7 @@ const SETTINGS_STORAGE_LOADERS: Record<string, () => Partial<AppState['settings'
   [MANA_PAYMENT_KEY]: () => ({ manaPayment: loadManaPayment() }),
   [PHASE_STOPS_KEY]: () => ({ phaseStops: loadPhaseStops() }),
   [SMART_STOPS_KEY]: () => ({ smartStops: loadSmartStops() }),
+  [STACK_SKIP_STOPS_ON_NEW_KEY]: () => ({ stackSkipStopsOnNew: loadStackSkipStopsOnNew() }),
   [DECK_STACKS_SCALE_KEY]: () => ({ deckStacksScale: loadDeckStacksScale() }),
   [DECK_EDITOR_VIEW_KEY]: () => ({ deckEditorView: loadDeckEditorView() }),
   [DECK_STACKS_GROUP_KEY]: () => ({ deckStacksGroup: loadDeckStacksGroup() }),
@@ -544,7 +546,7 @@ export function setSetting<K extends keyof AppState['settings']>(key: K, value: 
   if (key === 'autoAnswers') syncAutoAnswersToServer()
   // One set of stops (SET-11): a change from Settings or from the board reaches the
   // running game's HumanPlayer right away, not on the next game.
-  if (key === 'smartStops' || key === 'phaseStops' || key === 'manaPayment') {
+  if (key === 'smartStops' || key === 'phaseStops' || key === 'manaPayment' || key === 'stackSkipStopsOnNew') {
     const gameId = getState().gameId
     if (gameId && (getState().game?.players ?? []).some((p) => p.controlled)) pushServerPreferences(next)
   }

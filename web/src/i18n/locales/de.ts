@@ -1087,6 +1087,8 @@ export const de: TranslationSchema = {
     auto_starting_player: 'Startspieler automatisch',
     smart_stops: 'Intelligente Stopps',
     smart_stops_hint: 'Priorität automatisch abgeben, außer du kannst etwas spielen (Land, Zauberspruch oder Fähigkeit) oder hast eine Kampfentscheidung. Hat Vorrang vor dem automatischen Passen.',
+    stack_skip_stops_on_new: 'F10 hält in deinem Zug bei neuen Auslösungen',
+    stack_skip_stops_on_new_hint: 'In deinem eigenen Zug hält F10 jedes Mal an, wenn etwas Neues auf den Stapel kommt, damit du reagieren kannst. Schalte es aus, damit F10 weiterpasst, bis der Stapel leer ist, auch wenn ständig neue Auslösungen dazukommen. In den Zügen der anderen passt F10 immer, bis der Stapel leer ist.',
     rewind_setting: 'Spielfeld-Verlauf aufzeichnen (Rewind)',
     rewind_setting_hint: 'Speichert in jedem Schritt eine Momentaufnahme des Spielfelds, damit du zurückblättern kannst. Nur im Speicher, nichts wird gesendet; wird am Spielende oder beim Ausschalten gelöscht.',
     recap_setting: 'Zugzusammenfassung anzeigen',

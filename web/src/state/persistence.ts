@@ -587,6 +587,22 @@ export function saveSmartStops(enabled: boolean) {
   } catch {}
 }
 
+export const STACK_SKIP_STOPS_ON_NEW_KEY = 'mage-web-stack-skip-stops-on-new'
+
+/** "Stack resolved" (F10) stops at each new object on the stack on your own turn: on by default, like XMage. */
+export function loadStackSkipStopsOnNew(): boolean {
+  try {
+    return getStorage().getItem(STACK_SKIP_STOPS_ON_NEW_KEY) !== 'false'
+  } catch {}
+  return true
+}
+
+export function saveStackSkipStopsOnNew(enabled: boolean) {
+  try {
+    getStorage().setItem(STACK_SKIP_STOPS_ON_NEW_KEY, String(enabled))
+  } catch {}
+}
+
 export const DECK_STACKS_SCALE_KEY = 'mage-web-deck-stacks-scale'
 
 export function loadDeckStacksScale(): number {
