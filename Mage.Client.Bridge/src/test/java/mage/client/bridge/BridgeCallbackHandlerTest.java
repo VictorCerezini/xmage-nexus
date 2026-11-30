@@ -2143,6 +2143,166 @@ class BridgeCallbackHandlerTest {
         assertThat(result.game_seq).isEqualTo(63);
     }
 
+    @Test
+    void batchAttackAnswersWhichPlayerToAttackAndDeclaresTheRest() throws Exception {
+        // two opponents' worth of defenders (Albin and Saheeli): the engine asks for each attacker what it attacks
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+
+        UUID gameId = UUID.randomUUID();
+        UUID lackeyUuid = UUID.randomUUID();
+        UUID tokenUuid = UUID.randomUUID();
+        UUID albinUuid = UUID.randomUUID();
+        UUID saheeliUuid = UUID.randomUUID();
+        List<UUID> sentUuids = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger sendPlayerBooleanCalls = new AtomicInteger();
+        GameView combatView = gameView(70);
+        GameView nextDecisionView = gameView(79);
+
+        registerShortId(handler, lackeyUuid, "p13");
+        registerShortId(handler, tokenUuid, "p135");
+        registerShortId(handler, albinUuid, "p1");
+        registerShortId(handler, saheeliUuid, "p3");
+
+        var combatOptions = new LinkedHashMap<String, Serializable>();
+        combatOptions.put("possibleAttackers", new ArrayList<>(List.of(lackeyUuid, tokenUuid)));
+        GameClientMessage combatMessage = new GameClientMessage(combatView, combatOptions, "Select attackers");
+        GameClientMessage defenderMessage = new GameClientMessage(
+            gameView(71),
+            Collections.<String, Serializable>emptyMap(),
+            "Select a player, planeswalker, or battle to attack",
+            new CardsView(),
+            Set.of(albinUuid, saheeliUuid),
+            true
+        );
+        GameClientMessage nextDecisionMessage = new GameClientMessage(
+            nextDecisionView,
+            Collections.<String, Serializable>emptyMap(),
+            "Play spells and abilities"
+        );
+
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(),
+            new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "sendPlayerUUID" -> {
+                        UUID sent = (UUID) args[1];
+                        sentUuids.add(sent);
+                        boolean attacker = sent.equals(lackeyUuid) || sent.equals(tokenUuid);
+                        enqueueCallback(handler, attacker ? ClientCallbackMethod.GAME_TARGET : ClientCallbackMethod.GAME_SELECT,
+                            gameId, attacker ? defenderMessage : combatMessage);
+                        return true;
+                    }
+                    case "sendPlayerBoolean" -> {
+                        sendPlayerBooleanCalls.incrementAndGet();
+                        assertThat(args[1]).isEqualTo(true);
+                        enqueueCallback(handler, ClientCallbackMethod.GAME_SELECT, gameId, nextDecisionMessage);
+                        return true;
+                    }
+                    default -> {
+                        return defaultReturnValue(method.getReturnType());
+                    }
+                }
+            }
+        ));
+
+        addActiveGame(handler, gameId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", combatView);
+        setField(handler, "pendingAction", new PendingAction(
+            gameId, ClientCallbackMethod.GAME_SELECT, combatMessage, "Select attackers", 70));
+
+        // the token names no defender: it attacks Albin too, the one named before it
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, new String[]{"p13:p1", "p135"}, null
+        );
+
+        assertThat(sentUuids).containsExactly(lackeyUuid, albinUuid, tokenUuid, albinUuid);
+        assertThat(sendPlayerBooleanCalls.get()).isEqualTo(1);
+        assertThat(result.success).isTrue();
+        assertThat(result.declared).containsExactly(
+            Map.of("id", "p13", "attacks", "p1"),
+            Map.of("id", "p135", "attacks", "p1"));
+        assertThat(result.note).isNull();
+        assertThat(result.game_seq).isEqualTo(79);
+    }
+
+    @Test
+    void batchAttackWithoutADefenderHandsTheQuestionOverAndNamesTheAttackersLeft() throws Exception {
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+
+        UUID gameId = UUID.randomUUID();
+        UUID lackeyUuid = UUID.randomUUID();
+        UUID tokenUuid = UUID.randomUUID();
+        UUID albinUuid = UUID.randomUUID();
+        UUID saheeliUuid = UUID.randomUUID();
+        List<UUID> sentUuids = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger sendPlayerBooleanCalls = new AtomicInteger();
+        GameView combatView = gameView(80);
+
+        registerShortId(handler, lackeyUuid, "p13");
+        registerShortId(handler, tokenUuid, "p135");
+        registerShortId(handler, albinUuid, "p1");
+        registerShortId(handler, saheeliUuid, "p3");
+
+        var combatOptions = new LinkedHashMap<String, Serializable>();
+        combatOptions.put("possibleAttackers", new ArrayList<>(List.of(lackeyUuid, tokenUuid)));
+        GameClientMessage combatMessage = new GameClientMessage(combatView, combatOptions, "Select attackers");
+        GameClientMessage defenderMessage = new GameClientMessage(
+            gameView(81),
+            Collections.<String, Serializable>emptyMap(),
+            "Select a player, planeswalker, or battle to attack",
+            new CardsView(),
+            Set.of(albinUuid, saheeliUuid),
+            true
+        );
+
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(),
+            new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "sendPlayerUUID" -> {
+                        sentUuids.add((UUID) args[1]);
+                        enqueueCallback(handler, ClientCallbackMethod.GAME_TARGET, gameId, defenderMessage);
+                        return true;
+                    }
+                    case "sendPlayerBoolean" -> {
+                        sendPlayerBooleanCalls.incrementAndGet();
+                        return true;
+                    }
+                    default -> {
+                        return defaultReturnValue(method.getReturnType());
+                    }
+                }
+            }
+        ));
+
+        addActiveGame(handler, gameId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", combatView);
+        setField(handler, "pendingAction", new PendingAction(
+            gameId, ClientCallbackMethod.GAME_SELECT, combatMessage, "Select attackers", 80));
+
+        // p9 is nothing the Lackey can attack, so the question goes to the model as well
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, new String[]{"p13:p9", "p135"}, null
+        );
+
+        assertThat(sentUuids).containsExactly(lackeyUuid);
+        assertThat(sendPlayerBooleanCalls.get()).isZero();
+        assertThat(result.action_pending).isTrue();
+        assertThat(result.action_type).isEqualTo("GAME_TARGET");
+        assertThat(result.game_seq).isEqualTo(81);
+        assertThat(result.note)
+            .startsWith("Choose what p13 attacks")
+            .contains("It can't attack p9.")
+            .contains("Not declared yet: p135.")
+            .contains("attackers=\"p135:<id>\"");
+    }
+
     private static CombatGroupView combatGroup(CardView attacker, CardView blocker) throws Exception {
         CombatGroupView group = (CombatGroupView) UNSAFE.allocateInstance(CombatGroupView.class);
         CardsView attackers = new CardsView();
@@ -3456,6 +3616,48 @@ class BridgeCallbackHandlerTest {
         List<String> rules = (List<String>) BridgeOracleTextService.buildCardFieldsMap(found).get("rules");
         assertThat(rules).anySatisfy(line -> assertThat(line).contains("3 damage"));
         assertThat(locator.findCardViewById(boltId, view)).as("read once, then kept").isSameAs(found);
+    }
+
+    @Test
+    void theCardJaceLooksAtIsShownWithTheQuestionAboutIt() throws Exception {
+        // Model report, 11-30: Jace, the Mind Sculptor's +2 asked "Put that card on the bottom of its owner's
+        // library?", and the card it looked at was in neither the question, the board nor the log
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID boltId = UUID.randomUUID();
+        SimpleCardView bolt = new SimpleCardView(boltId, "LEA", "161", false);
+        bolt.setShortId("p88");
+        SimpleCardsView cards = new SimpleCardsView();
+        cards.put(boltId, bolt);
+        LookedAtView lookedAt = (LookedAtView) UNSAFE.allocateInstance(LookedAtView.class);
+        setField(lookedAt, "name", "Jace, the Mind Sculptor");
+        setField(lookedAt, "cards", cards);
+        GameView view = gameView(30, List.of(playerView(playerId, "TestPlayer", "p2")), new CardsView());
+        setField(view, "myPlayerId", playerId);
+        setField(view, "lookedAt", List.of(lookedAt));
+        String question = "Put that card on the bottom of its owner's library?";
+
+        projectDecision(handler, gameId, playerId, view, new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_ASK,
+            new GameClientMessage(view, Collections.<String, Serializable>emptyMap(), question),
+            question,
+            30
+        ));
+
+        ActionResult choices = handler.getActionChoices(null);
+
+        assertThat(choices.looked_at).hasSize(1);
+        assertThat(choices.looked_at.get(0)).containsEntry("seen_with", "Jace, the Mind Sculptor");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> seen = (List<Map<String, Object>>) choices.looked_at.get(0).get("cards");
+        assertThat(seen).hasSize(1);
+        assertThat(seen.get(0)).containsEntry("id", "p88").containsEntry("name", "Lightning Bolt");
+        @SuppressWarnings("unchecked")
+        List<String> rules = (List<String>) seen.get(0).get("rules");
+        assertThat(rules).anySatisfy(line -> assertThat(line).contains("3 damage"));
     }
 
     @Test
@@ -6366,6 +6568,48 @@ class BridgeCallbackHandlerTest {
 
         UUID greenAbility = new ArrayList<>(vergeAbilities.keySet()).get(1);
         assertThat(sent).containsExactly(selvalaId, vergeId, greenAbility);
+        assertThat(cancels.get()).isZero();
+    }
+
+    @Test
+    void manaInThePoolPaysWhatASpentPlanLeftBeforeAutoTapTapsALand() throws Exception {
+        // Model report, 11-29: Unnatural Growth with {G}{G} already in the pool and a plan that left Mosswort Bridge
+        // untapped on purpose. Once the plan was spent, auto-tap tapped the Bridge and the {G}{G} stayed in the pool.
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID spellId = UUID.randomUUID();
+        UUID forestId = UUID.randomUUID();
+        UUID bridgeId = UUID.randomUUID();
+        AtomicInteger cancels = new AtomicInteger();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+        client.setSession(manaSession(sent, cancels));
+
+        PlayerView twoGreen = playerView(playerId, "TestPlayer", "p99");
+        PlayerView oneGreen = playerView(playerId, "TestPlayer", "p99");
+        for (PlayerView player : List.of(twoGreen, oneGreen)) {
+            putPermanents(player, forestId, "p26", "Forest", bridgeId, "p139", "Mosswort Bridge");
+        }
+        setField(twoGreen, "manaPool", manaPoolView(0, 2, 0, 0, 0, 0));
+        setField(oneGreen, "manaPool", manaPoolView(0, 1, 0, 0, 0, 0));
+        registerShortId(handler, forestId, "p26");
+        registerShortId(handler, bridgeId, "p139");
+        Map<UUID, PlayableObjectStats> untapped = new LinkedHashMap<>();
+        untapped.put(forestId, manaStats("{T}: Add {G}."));
+        untapped.put(bridgeId, manaStats("{T}: Add {G}."));
+        String spell = paidFor(spellId, "Unnatural Growth");
+
+        BridgeInteractionState interactions = (BridgeInteractionState) getProcessorStateField(handler, "interactionState");
+        interactions.advanceTurn(gameView(110, List.of(twoGreen), new CardsView()));
+        interactions.setManaPlan(List.of(new BridgeManaPlanEntry("tap", "p26")), true);
+
+        payAutomatically(handler, manaPrompt(gameId, twoGreen, playerId, 110, "Pay {G}{G}{G}" + spell, untapped));
+        untapped.remove(forestId);
+        payAutomatically(handler, manaPrompt(gameId, twoGreen, playerId, 111, "Pay {G}{G}" + spell, untapped));
+        payAutomatically(handler, manaPrompt(gameId, oneGreen, playerId, 112, "Pay {G}" + spell, untapped));
+
+        assertThat(sent).containsExactly(forestId, ManaType.GREEN, ManaType.GREEN);
         assertThat(cancels.get()).isZero();
     }
 

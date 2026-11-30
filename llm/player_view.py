@@ -17,6 +17,7 @@ PROMPT_FIELDS = {
     "context",
     "game_seq",
     "land_drops_used",
+    "looked_at",
     "message",
     "respond_with",
     "response_type",
@@ -74,6 +75,14 @@ class PlayerView:
         self.omitted_rules = 0
         self.turn = None
         self.shown_rules = set()
+        # Whose turn a decision is in: the model's name (from the board) and the turn of its last decision.
+        self.my_name = None
+        self.decision_turn = None
+        # Set when the model's last action ended in a new turn of its own, until its next action.
+        self.unseen_turn = None
+        # Set while a pass_priority(until=my_turn) made in that turn is held back, for its reply.
+        self.held_turn_pass = None
+        self.held_turn_passes = 0
 
     def invalidate_action(self):
         self.last_action = None
@@ -93,6 +102,16 @@ class PlayerView:
         if tool in ACTION_TOOLS:
             # Own this cache completely: native cursors also track action snapshots.
             arguments.pop("board_cursor", None)
+        if tool in {"choose_action", "pass_priority"}:
+            unseen, self.unseen_turn = self.unseen_turn, None
+            if tool == "pass_priority" and arguments.get("until") == "my_turn" and unseen is not None:
+                # The last action already ended in the model's own turn (a pass was made for it); my_turn
+                # now would pass this part of that turn unseen, so it only looks.
+                params["name"] = "get_action_choices"
+                params["arguments"] = {}
+                self.held_turn_pass = unseen
+                self.held_turn_passes += 1
+                return effective
         if tool == "choose_action" and self.is_empty_priority_pass(arguments):
             params["name"] = "pass_priority"
             params["arguments"] = {}
@@ -126,6 +145,7 @@ class PlayerView:
         return replace_payload(second, merged)
 
     def model_response(self, tool, response):
+        held, self.held_turn_pass = self.held_turn_pass, None
         if "error" in response or response["result"].get("isError"):
             self.invalidate_action()
             return response
@@ -143,6 +163,15 @@ class PlayerView:
         if "structuredContent" in result and result["structuredContent"] != payload:
             raise ValueError("Player-view text and structured content disagree")
         self.last_action = copy.deepcopy(payload)
+        self.note_turn(tool, payload)
+        if held is not None:
+            note = (
+                f"It is already your turn {held}: your last action ended in it. Nothing was passed, because "
+                "until=my_turn now would pass this part of your own turn. Play it, or call pass_priority "
+                "again to pass."
+            )
+            payload = {**payload, "note": f"{note} {payload['note']}" if payload.get("note") else note}
+            response = replace_payload(response, payload)
         if "board" not in payload:
             return response
         turn = TURN.match(payload.get("context") or "")
@@ -166,6 +195,21 @@ class PlayerView:
         reduced["board_reference"] = self.board_reference
         self.full_board_required = False
         return replace_payload(response, reduced)
+
+    def note_turn(self, tool, payload):
+        """Remembers the turn of each decision, and when an action ended in a new turn of the model's own."""
+        for player in payload.get("board") or ():
+            if isinstance(player, dict) and player.get("is_you") and player.get("name"):
+                self.my_name = player["name"]
+        context = payload.get("context") or ""
+        turn = TURN.match(context)
+        if turn is None:
+            return
+        new_turn = turn.group(1) != self.decision_turn
+        self.decision_turn = turn.group(1)
+        mine = "YOUR_MAIN" in context or (self.my_name is not None and f"({self.my_name})" in context)
+        if tool in {"choose_action", "pass_priority"} and new_turn and mine:
+            self.unseen_turn = turn.group(1)
 
     def omit_shown_rules(self, board):
         omitted = 0

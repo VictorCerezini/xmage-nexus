@@ -2,6 +2,8 @@ package mage.client.bridge;
 
 import mage.cards.decks.DeckCardInfo;
 import mage.cards.decks.DeckCardLists;
+import mage.constants.PhaseStep;
+import mage.players.net.UserSkipPrioritySteps;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -13,6 +15,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BridgeClientTest {
+    @Test
+    void theServerAsksTheModelInBeginningOfCombatAndInAnOpponentsEndStep() {
+        UserSkipPrioritySteps stops = BridgeClient.modelStops();
+
+        // the model's turn: both main phases and beginning of combat (haste after Rabblemaster's trigger)
+        assertThat(stops.getYourTurn().isPhaseStepSet(PhaseStep.PRECOMBAT_MAIN)).isTrue();
+        assertThat(stops.getYourTurn().isPhaseStepSet(PhaseStep.BEGIN_COMBAT)).isTrue();
+        assertThat(stops.getYourTurn().isPhaseStepSet(PhaseStep.POSTCOMBAT_MAIN)).isTrue();
+        assertThat(stops.getYourTurn().isPhaseStepSet(PhaseStep.END_TURN)).isFalse();
+        // an opponent's turn: beginning of combat (tap attackers) and the end step, not the main phases
+        assertThat(stops.getOpponentTurn().isPhaseStepSet(PhaseStep.BEGIN_COMBAT)).isTrue();
+        assertThat(stops.getOpponentTurn().isPhaseStepSet(PhaseStep.END_TURN)).isTrue();
+        assertThat(stops.getOpponentTurn().isPhaseStepSet(PhaseStep.PRECOMBAT_MAIN)).isFalse();
+        assertThat(stops.getOpponentTurn().isPhaseStepSet(PhaseStep.POSTCOMBAT_MAIN)).isFalse();
+        // upkeep, draw and end of combat stay passed while the stack is empty
+        assertThat(stops.getOpponentTurn().isPhaseStepSet(PhaseStep.UPKEEP)).isFalse();
+        assertThat(stops.getYourTurn().isPhaseStepSet(PhaseStep.DRAW)).isFalse();
+        assertThat(stops.getYourTurn().isPhaseStepSet(PhaseStep.END_COMBAT)).isFalse();
+        // still asked when attacked, and on new objects on the stack
+        assertThat(stops.isStopOnDeclareBlockersWithAnyPermanents()).isTrue();
+        assertThat(stops.isStopOnStackNewObjects()).isTrue();
+    }
+
     @Test
     void rejectsMissingArgumentValue() {
         assertThatThrownBy(() -> BridgeClient.getStringSetting(

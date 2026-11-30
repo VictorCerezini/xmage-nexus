@@ -119,7 +119,7 @@ public class BridgeClient {
                 0, // avatarId
                 true, // allowRequestShowHandCards - important for streaming spectators
                 false, // confirmEmptyManaPool — suppress "mana left in pool" GAME_ASK prompts
-                new UserSkipPrioritySteps(),
+                modelStops(),
                 "world", // flagName
                 false, // askMoveToGraveOrder
                 true, // manaPoolAutomatic
@@ -344,6 +344,26 @@ public class BridgeClient {
     static String tablePassword() {
         String password = System.getenv("XMAGE_BRIDGE_TABLE_PASSWORD");
         return password == null ? "" : password;
+    }
+
+    /**
+     * The steps where the server asks the model while the stack is empty (HumanPlayer.checkPassStep passes the
+     * others for it). XMage's defaults stop only in the main phases, so a model could never act in beginning of
+     * combat (tap an attacker, give haste after a beginning-of-combat trigger) or in an opponent's end step.
+     * On an opponent's turn the main phases make way for beginning of combat and the end step, the usual moments
+     * to act there, so a model holding an instant is not asked more often than before. With something on the
+     * stack, or when attacked, the server asks at any step as before.
+     */
+    static UserSkipPrioritySteps modelStops() {
+        UserSkipPrioritySteps stops = new UserSkipPrioritySteps();
+        stops.getYourTurn().setMain1(true);
+        stops.getYourTurn().setBeforeCombat(true);
+        stops.getYourTurn().setMain2(true);
+        stops.getOpponentTurn().setMain1(false);
+        stops.getOpponentTurn().setBeforeCombat(true);
+        stops.getOpponentTurn().setMain2(false);
+        stops.getOpponentTurn().setEndOfTurn(true);
+        return stops;
     }
 
     public static DeckCardLists loadDeck(String deckPath) {

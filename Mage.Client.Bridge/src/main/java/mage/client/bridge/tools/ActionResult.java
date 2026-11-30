@@ -66,6 +66,11 @@ public class ActionResult {
         conditional = "action_pending")
     public List<Map<String, Object>> stack;
 
+    @ResultField(description = "Cards only you are looking at now (the top card of a library with Jace's +2), "
+        + "each group with what shows them (seen_with)",
+        conditional = "action_pending")
+    public List<Map<String, Object>> looked_at;
+
     @ResultField(description = "Untapped land count",
         conditional = "action_pending")
     public Integer untapped_lands;

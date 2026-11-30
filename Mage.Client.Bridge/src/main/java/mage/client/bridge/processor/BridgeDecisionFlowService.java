@@ -1994,11 +1994,14 @@ public final class BridgeDecisionFlowService {
         }
 
         if (plan != null) {
+            // mana already in the pool before the cast ({G}{G} from an earlier ability) is not spent by the server
+            // (manaPoolAutomaticRestricted), so it pays the rest before auto-tap taps a land the model kept untapped
+            if (payTheRestFromPool(gameId, gameView, messageText, payingForId)) {
+                return true;
+            }
             if (processorState.interactionState().manaPlanAutoTapFallback()) {
                 logger.info("[" + username + "] Mana plan: exhausted, falling through to auto-tap for remaining pips");
                 processorState.interactionState().clearManaPlan();
-            } else if (payTheRestFromPool(gameId, gameView, messageText, payingForId)) {
-                return true;
             } else {
                 logger.warn("[" + username + "] Mana plan: exhausted with pips remaining, cancelling spell (auto_tap=false)");
                 return cancelSpellFromBadManaPlan(gameId, payingForId, messageText, gameView,

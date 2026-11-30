@@ -525,6 +525,7 @@ class GameToolGateway:
             "auto_passes": self.view.auto_passes if self.view else 0,
             "omitted_boards": self.view.omitted_boards if self.view else 0,
             "omitted_rules": self.view.omitted_rules if self.view else 0,
+            "held_turn_passes": self.view.held_turn_passes if self.view else 0,
             "failed_calls": self.failed_calls,
             "upstream_response_bytes": self.upstream_response_bytes,
             "model_response_bytes": self.model_response_bytes,

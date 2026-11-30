@@ -233,6 +233,26 @@ public final class BridgeViewLocator {
         return cards;
     }
 
+    /**
+     * The cards this seat is looking at now (the top of a library with Jace's +2), by the title of what shows them.
+     * The server clears them at the next priority, so they stand only beside the decision they came with.
+     */
+    public Map<String, Map<UUID, CardView>> lookedAtCards(GameView gameView) {
+        var groups = new LinkedHashMap<String, Map<UUID, CardView>>();
+        if (gameView == null || gameView.getLookedAt() == null) {
+            return groups;
+        }
+        for (LookedAtView lookedAt : gameView.getLookedAt()) {
+            for (Map.Entry<UUID, SimpleCardView> entry : lookedAt.getCards().entrySet()) {
+                CardView card = lookedAtCardView(entry.getValue());
+                if (card != null) {
+                    groups.computeIfAbsent(lookedAt.getName(), name -> new LinkedHashMap<>()).put(entry.getKey(), card);
+                }
+            }
+        }
+        return groups;
+    }
+
     public PermanentView findPermanentViewById(UUID objectId, GameView gameView) {
         if (gameView == null) {
             return null;

@@ -70,6 +70,20 @@ class BridgeControllerLabelTest {
         assertThat(permanentEntry(players, "Dann141", "Grolnok, the Omnivore")).doesNotContainKey("controller");
     }
 
+    @Test
+    void theBoardMarksAPhasedOutPermanentSoTheModelKnowsItCannotBeTargeted() throws Exception {
+        // Model report, 11-30: Changing Loyalty could only take one creature, because the others had phased out
+        // (March of Swirling Mist); the board showed them like any other permanent
+        GameView view = view();
+        setField(view.getPlayers().get(1).getBattlefield().get(grolnok), "phasedIn", false);
+        List<Map<String, Object>> players = new BridgeGameStateBuilder(formatter, locator).buildPlayersArray(view, me);
+
+        assertThat(permanentEntry(players, "Dann141", "Grolnok, the Omnivore"))
+            .containsEntry("phased_out", BridgeGameStateBuilder.PHASED_OUT_NOTE);
+        assertThat(permanentEntry(players, "Dann141", "Necromancy")).doesNotContainKey("phased_out");
+        assertThat(permanentEntry(players, "ChatGPT 1", "Fire Lord Azula")).doesNotContainKey("phased_out");
+    }
+
     private GameView view() throws Exception {
         PlayerView mine = player(me, "ChatGPT 1", "p1");
         mine.getBattlefield().put(azula, permanent(azula, "p10", "Fire Lord Azula", "ChatGPT 1", CardType.CREATURE));
@@ -143,6 +157,7 @@ class BridgeControllerLabelTest {
         setField(view, "subTypes", new SubTypes());
         setField(view, "superTypes", List.of());
         setField(view, "tapped", false);
+        setField(view, "phasedIn", true);
         setField(view, "nameController", controller);
         return view;
     }

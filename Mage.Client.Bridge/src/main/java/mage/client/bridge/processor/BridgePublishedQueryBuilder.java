@@ -99,6 +99,10 @@ public final class BridgePublishedQueryBuilder {
             result.untapped_lands = projectedActionContext.untappedLands();
             result.land_drops_used = projectedActionContext.landDropsUsed();
         }
+        List<Map<String, Object>> lookedAt = buildLookedAt(gameView);
+        if (!lookedAt.isEmpty()) {
+            result.looked_at = lookedAt;
+        }
 
         ClientCallbackMethod method = action.method();
         Object data = action.data();
@@ -122,6 +126,28 @@ public final class BridgePublishedQueryBuilder {
         }
 
         return new BridgeBuiltActionChoices(result, backingChoices);
+    }
+
+    /**
+     * The cards the model is looking at with this decision (Jace's +2: "Put that card on the bottom?"), which
+     * are in no zone it can see: [{seen_with, cards: [{id, name, mana_cost, rules...}]}].
+     */
+    private List<Map<String, Object>> buildLookedAt(GameView gameView) {
+        var groups = new ArrayList<Map<String, Object>>();
+        for (Map.Entry<String, Map<UUID, CardView>> group : processorServices.viewLocator().lookedAtCards(gameView).entrySet()) {
+            var cards = new ArrayList<Map<String, Object>>();
+            for (Map.Entry<UUID, CardView> card : group.getValue().entrySet()) {
+                var info = new LinkedHashMap<String, Object>();
+                info.put("id", processorServices.viewLocator().getStableShortId(card.getKey(), card.getValue(), gameView));
+                info.putAll(processorServices.cardFormatter().buildCardInfoMap(card.getValue()));
+                cards.add(info);
+            }
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("seen_with", BridgePromptFormatting.stripHtml(group.getKey()));
+            entry.put("cards", cards);
+            groups.add(entry);
+        }
+        return groups;
     }
 
     public BridgeProjectedActionContext buildProjectedActionContext(
@@ -154,7 +180,8 @@ public final class BridgePublishedQueryBuilder {
         if (myPlayer != null && myPlayer.getBattlefield() != null) {
             int count = 0;
             for (PermanentView perm : myPlayer.getBattlefield().values()) {
-                if (perm.isLand() && !perm.isTapped()) {
+                // a phased-out land can't be tapped for mana until it phases in
+                if (perm.isLand() && !perm.isTapped() && perm.isPhasedIn()) {
                     count++;
                 }
             }

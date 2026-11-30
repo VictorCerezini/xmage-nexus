@@ -302,6 +302,38 @@ def test_window_reached_with_a_pass_target_is_left_for_the_model(serve):
         assert "auto_passed" not in reply
 
 
+def test_my_turn_right_after_an_action_ended_in_the_models_own_turn_only_looks(serve):
+    # Claude games, 11-27..11-30: a choose_action on the opponent's turn was auto-passed into the model's own T8,
+    # and the model then sent pass_priority(until=my_turn), which passed that main phase unseen.
+    blockers = decision(action_taken="batch_block", success=True, context="T7 Combat/Declare Blockers (Opponent)")
+    own_turn = select(BOARD, "T8 Precombat Main/Precombat Main (You) YOUR_MAIN")
+    with serve([blockers, own_turn, own_turn, own_turn]) as (gateway, post, received, _):
+        reply = value(post("choose_action", {"blockers": "p1:p4"}))
+        assert reply["context"].startswith("T8")
+        held = value(post("pass_priority", {"until": "my_turn"}))
+        assert received[-1]["params"] == {"name": "get_action_choices", "arguments": {}}
+        assert held["note"].startswith("It is already your turn 8")
+        assert held["choices"] == own_turn["choices"]
+        # asked again, the pass goes through
+        value(post("pass_priority", {"until": "my_turn"}))
+        assert received[-1]["params"] == {"name": "pass_priority", "arguments": {"until": "my_turn"}}
+        assert gateway.optimization_stats()["held_turn_passes"] == 1
+
+
+def test_my_turn_from_the_opponents_turn_or_after_acting_in_its_own_turn_is_sent(serve):
+    opponents = select(BOARD, "T7 Precombat Main/Precombat Main (Opponent)")
+    own_turn = select(BOARD, "T8 Precombat Main/Precombat Main (You) YOUR_MAIN")
+    with serve([opponents, own_turn, own_turn, own_turn]) as (gateway, post, received, _):
+        value(post("pass_priority", {}))
+        value(post("pass_priority", {"until": "my_turn"}))
+        assert received[-1]["params"]["name"] == "pass_priority"
+        # the model's pass ended in its own turn; it then played a card there before passing on
+        value(post("choose_action", {"choice": "p3"}))
+        value(post("pass_priority", {"until": "my_turn"}))
+        assert received[-1]["params"] == {"name": "pass_priority", "arguments": {"until": "my_turn"}}
+        assert gateway.optimization_stats()["held_turn_passes"] == 0
+
+
 @pytest.mark.parametrize(
     "changes",
     [

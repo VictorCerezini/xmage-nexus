@@ -21,6 +21,9 @@ import java.util.UUID;
 
 public final class BridgeGameStateBuilder {
 
+    static final String PHASED_OUT_NOTE =
+        "treated as though it does not exist until it phases in: it can't be targeted, attack or block";
+
     private final BridgeCardFormatter cardFormatter;
     private final BridgeViewLocator viewLocator;
 
@@ -81,6 +84,11 @@ public final class BridgeGameStateBuilder {
                         permInfo.put("controller", controller);
                     }
                     permInfo.put("tapped", perm.isTapped());
+                    // phased out (March of Swirling Mist, Teferi's Protection): the server still lists it, but until
+                    // it phases in it can't be targeted, attack or block, so it is not in any choice
+                    if (!perm.isPhasedIn()) {
+                        permInfo.put("phased_out", PHASED_OUT_NOTE);
+                    }
 
                     if (perm.isCreature()) {
                         permInfo.put("power", perm.getPower());

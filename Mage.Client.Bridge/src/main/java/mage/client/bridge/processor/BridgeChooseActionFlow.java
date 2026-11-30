@@ -50,6 +50,14 @@ public final class BridgeChooseActionFlow {
     private ChooseActionTool.Result partialResult = null;
     private List<UUID> possibleCombatants = Collections.emptyList();
     private List<BridgeChooseActionBlockerAssignment> blockerAssignments = Collections.emptyList();
+    // attackers as given, each with the player, planeswalker or battle named for it ("p13:p1"), or null
+    private List<AttackEntry> attackEntries = Collections.emptyList();
+    // the last defender named or used in this batch: an attacker given without one attacks it too
+    private String lastDefenderId = null;
+    // entry whose defender question was just answered: asked again, the question goes to the model
+    private int defenderAnsweredFor = -1;
+    // told to the model with the next decision when the batch stopped before every attacker was declared
+    private String batchNote = null;
     private final List<Map<String, Object>> batchDeclared = new ArrayList<>();
     private final List<Map<String, Object>> batchFailed = new ArrayList<>();
     private int batchIndex = 0;
@@ -165,15 +173,30 @@ public final class BridgeChooseActionFlow {
     }
 
     private void startBatchAttackers(PendingAction action) {
+        List<AttackEntry> entries;
+        try {
+            entries = parseAttackEntries(input.attackers());
+        } catch (IllegalArgumentException e) {
+            result.complete(context.buildChooseActionError(
+                new ChooseActionTool.Result(),
+                "invalid_attackers",
+                "Invalid attackers: " + e.getMessage() + ". Expected: [\"attacker\",...], [\"attacker:defender\",...] or [\"all\"]",
+                false,
+                action
+            ));
+            return;
+        }
+
         initializeBatchResult(action, "batch_attack");
         batchMode = BatchMode.ATTACKERS;
         batchPhase = BatchPhase.NONE;
+        attackEntries = entries;
         possibleCombatants = extractUuidOptionList(action, "possibleAttackers");
 
-        if (input.attackers().length == 1 && "all".equals(input.attackers()[0])) {
+        if (attackEntries.size() == 1 && "all".equals(attackEntries.get(0).attacker())) {
             if (possibleCombatants.size() == 1) {
                 batchDeclared.add(Map.of("id", "all"));
-                batchIndex = input.attackers().length;
+                batchIndex = attackEntries.size();
                 context.clearPendingActionIfCurrent(action);
                 context.sendUuidOrDie(action.gameId(), possibleCombatants.get(0), "batchAttack:all_single");
                 batchPhase = BatchPhase.ATTACKERS_WAITING_FOR_NEXT_SELECT;
@@ -242,6 +265,9 @@ public final class BridgeChooseActionFlow {
                 context.finishChooseActionWithNextDecision(partialResult, previousAction, nextAction);
             } else {
                 context.finishBatchChooseActionWithNextDecision(partialResult, nextAction);
+                if (batchNote != null) {
+                    partialResult.note = partialResult.note == null ? batchNote : batchNote + " " + partialResult.note;
+                }
             }
             result.complete(partialResult);
             return;
@@ -274,6 +300,11 @@ public final class BridgeChooseActionFlow {
 
     private void advanceBatchAttackers(PendingAction action) {
         if (batchPhase == BatchPhase.ATTACKERS_WAITING_FOR_SPECIAL_CONFIRM) {
+            if (action.method() == ClientCallbackMethod.GAME_TARGET) {
+                // "All attack" with more than one player, planeswalker or battle: the engine asks which one
+                answerDefenderPrompt(action, 0);
+                return;
+            }
             if (!isAttackersCombatSelect(action)) {
                 transitionBatchToNextDecision(false);
                 return;
@@ -281,6 +312,13 @@ public final class BridgeChooseActionFlow {
             context.clearPendingActionIfCurrent(action);
             context.sendBooleanOrDie(action.gameId(), true, "batchAttack:confirm_all");
             transitionBatchToNextDecision(false);
+            return;
+        }
+
+        if (batchPhase == BatchPhase.ATTACKERS_WAITING_FOR_NEXT_SELECT
+            && action.method() == ClientCallbackMethod.GAME_TARGET && batchIndex > 0) {
+            // the attacker just chosen can attack more than one player, planeswalker or battle (HumanPlayer.selectDefender)
+            answerDefenderPrompt(action, batchIndex - 1);
             return;
         }
 
@@ -295,8 +333,8 @@ public final class BridgeChooseActionFlow {
         }
 
         possibleCombatants = extractUuidOptionList(action, "possibleAttackers");
-        while (batchIndex < input.attackers().length) {
-            String shortId = input.attackers()[batchIndex];
+        while (batchIndex < attackEntries.size()) {
+            String shortId = attackEntries.get(batchIndex).attacker();
             UUID attackerUuid = resolveCombatant(shortId, "not a valid attacker");
             if (attackerUuid == null) {
                 batchIndex++;
@@ -315,6 +353,63 @@ public final class BridgeChooseActionFlow {
         context.clearPendingActionIfCurrent(action);
         context.sendBooleanOrDie(action.gameId(), true, "batchAttack:confirm");
         transitionBatchToNextDecision(false);
+    }
+
+    /**
+     * Answers the engine's "which player, planeswalker or battle?" for the attacker of entry entryIndex with the
+     * defender named for it, else the one named or used before it in this batch. Without one it can attack, the
+     * question goes to the model, with a note on how to finish the attack.
+     */
+    private void answerDefenderPrompt(PendingAction action, int entryIndex) {
+        AttackEntry entry = attackEntries.get(entryIndex);
+        String defenderId = entry.defender() != null ? entry.defender() : lastDefenderId;
+        UUID defenderUuid = defenderId == null ? null : tryResolveShortId(defenderId);
+        Set<UUID> canAttack = context.validTargets(action);
+        boolean usable = defenderUuid != null && canAttack != null && canAttack.contains(defenderUuid);
+        if (usable && defenderAnsweredFor != entryIndex) {
+            defenderAnsweredFor = entryIndex;
+            lastDefenderId = defenderId;
+            noteDefender(entry.attacker(), defenderId);
+            context.clearPendingActionIfCurrent(action);
+            context.sendUuidOrDie(action.gameId(), defenderUuid, "batchAttack:select_defender");
+            phase = Phase.WAITING_FOR_BATCH_CALLBACK;
+            return;
+        }
+        batchNote = defenderNote(entry.attacker(), usable ? null : defenderId);
+        transitionBatchToNextDecision(false);
+    }
+
+    private void noteDefender(String attackerId, String defenderId) {
+        for (int i = batchDeclared.size() - 1; i >= 0; i--) {
+            if (attackerId.equals(batchDeclared.get(i).get("id"))) {
+                batchDeclared.set(i, Map.of("id", attackerId, "attacks", defenderId));
+                return;
+            }
+        }
+    }
+
+    private String defenderNote(String attackerId, String refusedDefenderId) {
+        boolean all = "all".equals(attackerId);
+        var note = new StringBuilder("Choose what ")
+            .append(all ? "your attackers attack" : attackerId + " attacks")
+            .append(" (choice=<id> of a player, planeswalker or battle).");
+        if (refusedDefenderId != null) {
+            note.append(' ').append(all ? "They" : "It").append(" can't attack ").append(refusedDefenderId).append('.');
+        }
+        var notDeclared = new ArrayList<String>();
+        for (int i = all ? attackEntries.size() : batchIndex; i < attackEntries.size(); i++) {
+            notDeclared.add(attackEntries.get(i).attacker());
+        }
+        if (notDeclared.isEmpty()) {
+            note.append(" Then confirm the attack with choice=yes.");
+        } else {
+            note.append(" Not declared yet: ").append(String.join(", ", notDeclared))
+                .append(". Then declare them with attackers=\"")
+                .append(String.join(",", notDeclared.stream().map(id -> id + ":<id>").toList()))
+                .append("\", which also confirms the attack.");
+        }
+        note.append(" Name what each attacks (\"attacker:defender\") to declare them all in one call.");
+        return note.toString();
     }
 
     private boolean isAttackersCombatSelect(PendingAction action) {
@@ -525,6 +620,9 @@ public final class BridgeChooseActionFlow {
         batchIndex = 0;
         batchResultFinalized = false;
         undoingMovedBlock = false;
+        lastDefenderId = null;
+        defenderAnsweredFor = -1;
+        batchNote = null;
     }
 
     private void finalizeBatchResult(boolean interrupted) {
@@ -578,6 +676,25 @@ public final class BridgeChooseActionFlow {
             return Collections.emptyList();
         }
         return (List<UUID>) rawList;
+    }
+
+    /** An attacker as the model gave it, with the player, planeswalker or battle it attacks, or null. */
+    private record AttackEntry(String attacker, String defender) {
+    }
+
+    private static List<AttackEntry> parseAttackEntries(String[] arr) {
+        var entries = new ArrayList<AttackEntry>();
+        for (int i = 0; i < arr.length; i++) {
+            String entry = arr[i];
+            int colonIdx = entry.indexOf(':');
+            String attackerId = (colonIdx < 0 ? entry : entry.substring(0, colonIdx)).trim();
+            String defenderId = colonIdx < 0 ? "" : entry.substring(colonIdx + 1).trim();
+            if (attackerId.isEmpty()) {
+                throw new IllegalArgumentException("attackers entry " + i + " has no attacker id: " + entry);
+            }
+            entries.add(new AttackEntry(attackerId, defenderId.isEmpty() ? null : defenderId));
+        }
+        return entries;
     }
 
     private static List<BridgeChooseActionBlockerAssignment> parseBlockerAssignments(String[] arr) {

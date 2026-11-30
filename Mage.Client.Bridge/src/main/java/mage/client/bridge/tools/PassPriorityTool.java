@@ -19,7 +19,13 @@ public class PassPriorityTool {
     public static ActionResult execute(
             BridgeCallbackHandler handler,
             @Param(
-                description = "Skip to a target step/phase. Omit to block until next action.",
+                description = "Skip to a target step/phase. Omit to block until next action. "
+                    + "With an empty stack the game gives you priority on your turn in both main phases and "
+                    + "beginning of combat, and on an opponent's turn in beginning of combat (before attackers "
+                    + "are declared) and the end step; with something on the stack, or when you are attacked, "
+                    + "at any step. A target step where you get no priority stops at the next one after it. "
+                    + "my_turn passes until your next turn starts; when it is already your turn it passes "
+                    + "only this priority.",
                 allowed_values = {
                     "upkeep", "draw", "precombat_main", "begin_combat",
                     "declare_attackers", "declare_blockers",

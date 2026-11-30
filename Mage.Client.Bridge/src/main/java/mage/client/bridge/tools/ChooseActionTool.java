@@ -68,6 +68,9 @@ public class ChooseActionTool {
             @Param(description = "Auto-tap mana (default true). "
                 + "Set false with mana_plan to require complete plan.") Boolean auto_tap,
             @Param(description = "Batch attack: comma-separated IDs (e.g. \"p1,p2\") or \"all\". "
+                + "When there is more than one player, planeswalker or battle to attack, name what each attacks "
+                + "as \"attacker:defender\" (e.g. \"p1:p7,p2:p9\", or \"all:p7\"); an attacker given without one "
+                + "attacks the one named before it. "
                 + "Auto-confirms.") String attackers,
             @Param(description = "Batch block: comma-separated \"blocker:attacker\" pairs "
                 + "(e.g. \"p5:p1,p6:p2\"). Auto-confirms.") String blockers) {
