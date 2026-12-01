@@ -3530,6 +3530,112 @@ class BridgeCallbackHandlerTest {
     }
 
     @Test
+    void theFrontFaceOfADoubleFacedCardInHandIsNotAnUnknownSecondChoice() throws Exception {
+        // Model match 12-01: Hydroelectric Specimen // Hydroelectric Laboratory in hand showed up a second time
+        // as "Unknown (ac7ae562)". The server lists each face on its own and again under the card, with the same
+        // abilities, and no view has the front face's id
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID cardId = UUID.randomUUID();
+        UUID frontFaceId = UUID.randomUUID();
+        UUID landFaceId = UUID.randomUUID();
+        UUID mysteryId = UUID.randomUUID();
+        UUID castSpecimen = UUID.randomUUID();
+        UUID playLaboratory = UUID.randomUUID();
+
+        CardView laboratory = cardView(landFaceId, "p8", "Hydroelectric Laboratory");
+        setField(laboratory, "cardTypes", List.of(CardType.LAND));
+        CardView specimen = cardView(cardId, "p7", "Hydroelectric Specimen");
+        setField(specimen, "manaCostLeftStr", List.of("{2}", "{U}"));
+        setField(specimen, "cardTypes", List.of(CardType.CREATURE));
+        setField(specimen, "secondCardFace", laboratory);
+        CardsView hand = new CardsView();
+        hand.put(cardId, specimen);
+        GameView view = gameView(12, List.of(playerView(playerId, "TestPlayer", "p2")), new CardsView());
+        setField(view, "myPlayerId", playerId);
+        setField(view, "myHand", hand);
+        Map<UUID, PlayableObjectStats> playable = new LinkedHashMap<>();
+        playable.put(cardId, stats(
+            List.of(playableObjectRecord(playLaboratory, "Play Hydroelectric Laboratory")),
+            List.of(playableObjectRecord(castSpecimen, "Cast Hydroelectric Specimen"))));
+        playable.put(frontFaceId, stats(List.of(),
+            List.of(playableObjectRecord(castSpecimen, "Cast Hydroelectric Specimen"))));
+        playable.put(landFaceId, stats(
+            List.of(playableObjectRecord(playLaboratory, "Play Hydroelectric Laboratory")), List.of()));
+        // something no view shows, with an ability of its own, is still offered
+        playable.put(mysteryId, playStats("Cast Mystery Spell"));
+        setField(view, "canPlayObjects", playableObjects(playable));
+
+        projectDecision(handler, gameId, playerId, view, new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_SELECT,
+            new GameClientMessage((GameView) null, Collections.<String, Serializable>emptyMap(), "Play spells and abilities"),
+            "Play spells and abilities",
+            12
+        ));
+
+        ActionResult choices = handler.getActionChoices(null);
+        @SuppressWarnings("unchecked")
+        List<String> names = choices.choices.stream()
+            .map(choice -> String.valueOf(((Map<String, Object>) choice).get("name")))
+            .toList();
+        assertThat(names).containsExactlyInAnyOrder(
+            "Hydroelectric Specimen", "Hydroelectric Laboratory", "Unknown (" + mysteryId.toString().substring(0, 8) + ")");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> card = (Map<String, Object>) choices.choices.stream()
+            .filter(choice -> "Hydroelectric Specimen".equals(((Map<String, Object>) choice).get("name")))
+            .findFirst().orElseThrow();
+        assertThat(card).containsEntry("playable_abilities",
+            List.of("Play Hydroelectric Laboratory", "Cast Hydroelectric Specimen"));
+    }
+
+    @Test
+    void anOpponentsSpellOnTheStackComesWithItsRulesAndAnAbilityWithItsText() throws Exception {
+        // Model match 12-01: Fabricate was on the stack as a name only, and the model let it resolve in 2 seconds
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID fabricateId = UUID.randomUUID();
+        UUID triggerId = UUID.randomUUID();
+
+        CardView fabricate = cardView(fabricateId, "p30", "Fabricate");
+        setField(fabricate, "rules", List.of(
+            "Search your library for an artifact card, reveal it, put it into your hand, then shuffle."));
+        setField(fabricate, "controllerName", "Albin");
+        StackAbilityView trigger = stackAbilityView(triggerId, cardView(UUID.randomUUID(), "p31", "Saheeli, the Gifted"),
+            "At the beginning of the next end step, exile the token copies.", playerId);
+        CardsView stack = new CardsView();
+        stack.put(fabricateId, fabricate);
+        stack.put(triggerId, trigger);
+        GameView view = gameView(14, List.of(playerView(playerId, "TestPlayer", "p2")), stack);
+        setField(view, "myPlayerId", playerId);
+
+        projectDecision(handler, gameId, playerId, view, new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_SELECT,
+            new GameClientMessage((GameView) null, Collections.<String, Serializable>emptyMap(),
+                "Play instants and activated abilities"),
+            "Play instants and activated abilities",
+            14
+        ));
+
+        ActionResult result = handler.getActionChoices(null);
+        assertThat(result.stack).hasSize(2);
+        assertThat(result.stack.get(0))
+            .containsEntry("name", "Fabricate")
+            .containsEntry("owner", "Albin")
+            .containsEntry("rules", List.of(
+                "Search your library for an artifact card, reveal it, put it into your hand, then shuffle."))
+            .doesNotContainKey("id");
+        assertThat(result.stack.get(1))
+            .containsEntry("ability_text", "At the beginning of the next end step, exile the token copies.")
+            .doesNotContainKey("rules");
+    }
+
+    @Test
     void aCardOfferedOnlyByThePendingChoiceIsLookedUpById() throws Exception {
         BridgeMageClient client = new BridgeMageClient("TestPlayer");
         BridgeCallbackHandler handler = client.getCallbackHandler();
@@ -7426,6 +7532,14 @@ class BridgeCallbackHandlerTest {
             records.add(playableObjectRecord(UUID.randomUUID(), playAbilities[i]));
         }
         setField(stats, "basicPlayAbilities", records);
+        return stats;
+    }
+
+    /** Land plays and spells with the ability ids given, as the server shares them between a card and its faces. */
+    private static PlayableObjectStats stats(List<Object> playAbilities, List<Object> castAbilities) throws Exception {
+        PlayableObjectStats stats = new PlayableObjectStats();
+        setField(stats, "basicPlayAbilities", new java.util.ArrayList<>(playAbilities));
+        setField(stats, "basicCastAbilities", new java.util.ArrayList<>(castAbilities));
         return stats;
     }
 

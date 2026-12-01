@@ -405,6 +405,16 @@ public final class BridgePublishedQueryBuilder {
                 gameView
             )));
 
+            // the server lists each face of a double-faced card on its own and again under the card itself, with
+            // the same abilities; a face no view shows (Hydroelectric Specimen in hand) is then only a copy of
+            // the card's own entry, and would show as "Unknown"
+            var abilitiesOfShownObjects = new HashSet<UUID>();
+            for (Map.Entry<UUID, PlayableObjectStats> entry : sortedPlayable) {
+                if (processorServices.viewLocator().findCardViewById(entry.getKey(), gameView) != null) {
+                    abilitiesOfShownObjects.addAll(entry.getValue().getPlayableAbilityIds());
+                }
+            }
+
             int idx = 0;
             for (Map.Entry<UUID, PlayableObjectStats> entry : sortedPlayable) {
                 UUID objectId = entry.getKey();
@@ -419,6 +429,10 @@ public final class BridgePublishedQueryBuilder {
                 }
 
                 CardView cardView = processorServices.viewLocator().findCardViewById(objectId, gameView);
+                List<UUID> abilityIds = stats.getPlayableAbilityIds();
+                if (cardView == null && !abilityIds.isEmpty() && abilitiesOfShownObjects.containsAll(abilityIds)) {
+                    continue;
+                }
                 var choiceEntry = new HashMap<String, Object>();
                 choiceEntry.put("index", idx);
                 choiceEntry.put("id", processorServices.viewLocator().getStableShortId(objectId, cardView, gameView));
@@ -1133,8 +1147,15 @@ public final class BridgePublishedQueryBuilder {
         var summarized = new ArrayList<Map<String, Object>>(stack.size());
         for (Map<String, Object> item : stack) {
             var summary = new LinkedHashMap<String, Object>();
+            // an ability keeps its text in ability_text; a spell keeps its rules, so the model knows what an
+            // opponent's spell does before it decides whether to answer it
+            boolean isAbility = item.containsKey("ability_text") || item.containsKey("source_card");
             for (Map.Entry<String, Object> entry : item.entrySet()) {
-                if ("id".equals(entry.getKey()) || "rules".equals(entry.getKey())) {
+                if ("id".equals(entry.getKey())) {
+                    continue;
+                }
+                if ("rules".equals(entry.getKey())
+                        && (isAbility || !(entry.getValue() instanceof List<?> rules) || rules.isEmpty())) {
                     continue;
                 }
                 summary.put(entry.getKey(), freezeJsonLike(entry.getValue()));

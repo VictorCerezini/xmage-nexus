@@ -62,7 +62,7 @@ public class ActionResult {
         conditional = "action_pending")
     public List<Map<String, Object>> combat;
 
-    @ResultField(description = "Stack (when non-empty)",
+    @ResultField(description = "Stack (when non-empty), top first: a spell with its rules text, an ability with its source_card and ability_text",
         conditional = "action_pending")
     public List<Map<String, Object>> stack;
 

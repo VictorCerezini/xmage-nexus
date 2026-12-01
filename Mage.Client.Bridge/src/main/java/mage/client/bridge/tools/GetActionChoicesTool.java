@@ -70,7 +70,8 @@ public class GetActionChoicesTool {
                 "context", "T4 PRECOMBAT_MAIN (Opponent)",
                 "board_unchanged", true,
                 "board_cursor", 5,
-                "stack", List.of(json("name", "Sheoldred's Edict", "owner", "Opponent")),
+                "stack", List.of(json("name", "Sheoldred's Edict", "owner", "Opponent",
+                    "rules", List.of("Choose one -- Each opponent sacrifices a nontoken creature. (...)"))),
                 "choices", List.of(
                     json("index", 0, "name", "Counterspell", "action", "cast", "mana_cost", "{U}{U}")),
                 "untapped_lands", 3)),
