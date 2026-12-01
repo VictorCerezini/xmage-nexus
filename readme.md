@@ -19,6 +19,17 @@
   </tr>
 </table>
 
+## What's new in 0.9.14
+
+- **F10 can pass through a pile of triggers**: on your own turn, "Stack resolved" (F10) stops each time something new goes on the stack, so you can answer it. When triggers keep adding to the stack, that meant pressing it again and again. A new switch, **F10 stops at new triggers on your turn** in Settings → Gameplay → Automation, lets F10 pass until the stack is empty. It is on by default, so nothing changes unless you turn it off.
+- **Model seats see phased-out permanents** (Windows): the model's board listed a phased-out creature like any other, so it planned to target creatures that weren't there. When only one creature was left, the game picked it for the model. The board now says which permanents are phased out and that they can't be targeted, attack or block until they phase back in.
+- **Model seats stop where they can act** (Windows): the model now gets a chance to act at the beginning of combat on every turn and in each opponent's end step, instead of in the opponents' main phases.
+- **Model attacks with several players or planeswalkers to attack**: the model can say which player or planeswalker each creature attacks, in the same move. Before, the attack stopped at the "which one do you attack?" question.
+- **Mana left in the pool is used first**: when the model's mana plan ran out, the rest was paid by tapping another land, even a land the model wanted to keep untapped, while the needed mana was already in the pool. The pool now pays first.
+- **Model seats see the cards they look at**: when an effect lets the model look at cards (Jace's +2), those cards now come with the question about them.
+- **Model seats don't skip their own turn**: when a move ended in the model's new turn, asking to wait for its next turn could pass most of the turn it was already in. Now it is told it is already its turn, and nothing is passed.
+- **New components**: the model-seat files and the part that sends your settings to the game server changed, so the app downloads its components again the first time it starts after the update.
+
 ## What's new in 0.9.13
 
 - **The right board after a take-back**: after a Ctrl+Z or a turn rollback, the game sent the board from before going back first, and the right one a moment later. Now the first board you get is the game as it was at the point you went back to.
