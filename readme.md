@@ -19,6 +19,12 @@
   </tr>
 </table>
 
+## What's new in 0.9.15
+
+- **Model seats know what an opponent's spell does**: while a spell waited on the stack, the model saw only its name and its owner. It let Fabricate resolve while holding Force of Negation. Spells on the stack now come with their rules text, so the model can decide whether to answer them.
+- **No "Unknown" choices for double-faced cards**: a double-faced card in the model's hand (like Hydroelectric Specimen) was offered twice, the second time as "Unknown". The extra "Unknown" choice is gone.
+- **New components**: the model-seat files changed, so the app downloads its components again the first time it starts after the update.
+
 ## What's new in 0.9.14
 
 - **F10 can pass through a pile of triggers**: on your own turn, "Stack resolved" (F10) stops each time something new goes on the stack, so you can answer it. When triggers keep adding to the stack, that meant pressing it again and again. A new switch, **F10 stops at new triggers on your turn** in Settings → Gameplay → Automation, lets F10 pass until the stack is empty. It is on by default, so nothing changes unless you turn it off.
