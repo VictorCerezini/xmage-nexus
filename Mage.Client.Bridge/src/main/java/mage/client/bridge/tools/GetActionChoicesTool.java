@@ -75,6 +75,19 @@ public class GetActionChoicesTool {
                 "choices", List.of(
                     json("index", 0, "name", "Counterspell", "action", "cast", "mana_cost", "{U}{U}")),
                 "untapped_lands", 3)),
+            example("Target (keywords show what the spell can't do)", json(
+                "action_pending", true,
+                "action_type", "GAME_TARGET",
+                "message", "Select a creature or enchantment an opponent controls",
+                "response_type", "index",
+                "context", "T12 PRECOMBAT_MAIN (Player1) YOUR_MAIN",
+                "board_unchanged", true,
+                "choices", List.of(
+                    json("index", 0, "id", "p32", "name", "Planet Killer", "target_type", "permanent",
+                        "controller", "Player2", "power", "13", "toughness", "13", "tapped", true,
+                        "keywords", List.of("flying", "indestructible", "trample")),
+                    json("index", 1, "id", "p10", "name", "Stridehangar Automaton", "target_type", "permanent",
+                        "controller", "Player2", "power", "1", "toughness", "4")))),
             example("Boolean (mulligan)", json(
                 "action_pending", true,
                 "action_type", "GAME_ASK",

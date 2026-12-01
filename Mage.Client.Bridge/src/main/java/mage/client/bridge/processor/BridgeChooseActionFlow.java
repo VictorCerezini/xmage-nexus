@@ -1,11 +1,13 @@
 package mage.client.bridge.processor;
 
+import mage.client.bridge.BridgeCardFormatter;
 import mage.client.bridge.PendingAction;
 import mage.client.bridge.tools.ChooseActionTool;
 import mage.interfaces.callback.ClientCallbackMethod;
 import mage.view.CardView;
 import mage.view.CombatGroupView;
 import mage.view.GameClientMessage;
+import mage.view.PlayerView;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -512,9 +514,12 @@ public final class BridgeChooseActionFlow {
         Set<UUID> validTargets = context.validTargets(action);
         if (validTargets == null || !validTargets.contains(attackerUuid)) {
             String canBlock = validTargets == null ? "" : attackerNames(action, validTargets);
+            String why = whyItCantBlock(action, assignment.id(), attackerUuid);
+            String alternatives = !canBlock.isEmpty() ? " (it can block: " + canBlock + ")"
+                : validTargets != null && validTargets.isEmpty() ? " (it can't block any of the attackers)" : "";
             batchFailed.add(Map.of("id", assignment.id(), "reason",
                 "attacker " + assignment.blocks() + " is not a valid block target"
-                    + (canBlock.isEmpty() ? "" : " (it can block: " + canBlock + ")")));
+                    + (why == null ? "" : ": " + why) + alternatives));
             context.clearPendingActionIfCurrent(action);
             context.sendBooleanOrDie(action.gameId(), false, "batchBlock:cancel_invalid_target");
             batchIndex++;
@@ -545,9 +550,11 @@ public final class BridgeChooseActionFlow {
         if (blocked.isEmpty() || blocked.stream().anyMatch(group -> group.getAttackers().containsKey(wantedUuid))) {
             return false;
         }
+        String why = whyItCantBlock(action, assignment.id(), wantedUuid);
         batchFailed.add(Map.of("id", assignment.id(), "reason",
             "it can only block " + String.join(", ", attackerNamesOf(blocked.get(0)))
-                + ", not " + assignment.blocks() + ", so no block was declared for it"));
+                + ", not " + assignment.blocks() + (why == null ? "" : " (" + why + ")")
+                + ", so no block was declared for it"));
         undoingMovedBlock = true;
         context.clearPendingActionIfCurrent(action);
         context.sendUuidOrDie(action.gameId(), blockerUuid, "batchBlock:take_back_moved_block");
@@ -580,6 +587,40 @@ public final class BridgeChooseActionFlow {
             }
         }
         return groups;
+    }
+
+    /**
+     * What keeps a blocker off an attacker (flying against no flying or reach, shadow, landwalk...), from the
+     * creatures' keywords, or null when they don't say. The engine only lists the attackers it may block.
+     */
+    private String whyItCantBlock(PendingAction action, String blockerShortId, UUID attackerId) {
+        UUID blockerId = tryResolveShortId(blockerShortId);
+        CardView attacker = attackerOf(action, attackerId);
+        return BridgeCardFormatter.blockRefusalReason(
+            attacker != null ? attacker : permanentOf(action, attackerId),
+            blockerId == null ? null : permanentOf(action, blockerId));
+    }
+
+    private static CardView attackerOf(PendingAction action, UUID attackerId) {
+        for (CombatGroupView group : combatOf(action)) {
+            if (group.getAttackers() != null && group.getAttackers().get(attackerId) != null) {
+                return group.getAttackers().get(attackerId);
+            }
+        }
+        return null;
+    }
+
+    private static CardView permanentOf(PendingAction action, UUID permanentId) {
+        if (!(action.data() instanceof GameClientMessage message) || message.getGameView() == null
+            || message.getGameView().getPlayers() == null) {
+            return null;
+        }
+        for (PlayerView player : message.getGameView().getPlayers()) {
+            if (player.getBattlefield() != null && player.getBattlefield().get(permanentId) != null) {
+                return player.getBattlefield().get(permanentId);
+            }
+        }
+        return null;
     }
 
     private static List<String> attackerNamesOf(CombatGroupView group) {

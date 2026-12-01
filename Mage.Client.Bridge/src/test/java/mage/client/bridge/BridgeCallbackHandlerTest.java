@@ -2071,9 +2071,12 @@ class BridgeCallbackHandlerTest {
         AtomicInteger sendPlayerBooleanCalls = new AtomicInteger();
         GameView combatView = gameView(60);
         GameView movedView = gameView(61);
+        CardView sheoldred = cardView(sheoldredUuid, "p9", "Sheoldred, Whispering One");
+        setField(sheoldred, "rules", List.of("Swampwalk",
+            "At the beginning of your upkeep, return target creature card from your graveyard to the battlefield."));
         setField(movedView, "combat", List.of(
             combatGroup(cardView(archpriestUuid, "p6", "Archpriest of Shadows"), cardView(blockerUuid, "p42", "Orc Army")),
-            combatGroup(cardView(sheoldredUuid, "p9", "Sheoldred, Whispering One"), null)
+            combatGroup(sheoldred, null)
         ));
         GameView takenBackView = gameView(62);
         GameView nextDecisionView = gameView(63);
@@ -2139,8 +2142,200 @@ class BridgeCallbackHandlerTest {
         assertThat(result.success).isFalse();
         assertThat(result.declared).isEmpty();
         assertThat(result.failed).containsExactly(Map.of("id", "p42", "reason",
-            "it can only block Archpriest of Shadows, not p9, so no block was declared for it"));
+            "it can only block Archpriest of Shadows, not p9 (Sheoldred, Whispering One has swampwalk), "
+                + "so no block was declared for it"));
         assertThat(result.game_seq).isEqualTo(63);
+    }
+
+    @Test
+    void aRefusedBlockSaysTheAttackerHasFlying() throws Exception {
+        // Zombie Army tried to block a Servo Token that Krang gave flying; the engine only said it may block
+        // Goblin Raider, and the model reported the refusal as a bridge bug
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID zombieUuid = UUID.randomUUID();
+        UUID servoUuid = UUID.randomUUID();
+        UUID raiderUuid = UUID.randomUUID();
+        List<Boolean> sentBooleans = Collections.synchronizedList(new ArrayList<>());
+
+        PlayerView me = playerView(playerId, "TestPlayer", "p1");
+        putCreatures(me, zombieUuid, "p41", "Zombie Army Token");
+        CardView servo = cardView(servoUuid, "p32", "Servo Token");
+        setField(servo, "rules", List.of("Flying", "Trample", "Indestructible", "Haste"));
+        List<CombatGroupView> combat = List.of(
+            combatGroup(servo, null), combatGroup(cardView(raiderUuid, "p8", "Goblin Raider"), null));
+        GameView combatView = gameView(48, List.of(me), new CardsView());
+        setField(combatView, "combat", combat);
+        GameView targetView = gameView(49, List.of(me), new CardsView());
+        setField(targetView, "combat", combat);
+        GameView returnSelectView = gameView(50, List.of(me), new CardsView());
+        GameView nextDecisionView = gameView(51);
+
+        registerShortId(handler, zombieUuid, "p41");
+        registerShortId(handler, servoUuid, "p32");
+        registerShortId(handler, raiderUuid, "p8");
+
+        var combatOptions = new LinkedHashMap<String, Serializable>();
+        combatOptions.put("possibleBlockers", new ArrayList<>(List.of(zombieUuid)));
+        GameClientMessage combatMessage = new GameClientMessage(combatView, combatOptions, "Declare blockers");
+        GameClientMessage targetMessage = new GameClientMessage(
+            targetView,
+            Collections.<String, Serializable>emptyMap(),
+            "Choose attacker to block",
+            new CardsView(),
+            Set.of(raiderUuid),
+            true
+        );
+        GameClientMessage returnSelectMessage = new GameClientMessage(returnSelectView, combatOptions, "Declare blockers");
+        GameClientMessage nextDecisionMessage = new GameClientMessage(
+            nextDecisionView,
+            Collections.<String, Serializable>emptyMap(),
+            "Play spells and abilities"
+        );
+
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(),
+            new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "sendPlayerUUID" -> {
+                        assertThat(args[1]).isEqualTo(zombieUuid);
+                        enqueueCallback(handler, ClientCallbackMethod.GAME_TARGET, gameId, targetMessage);
+                        return true;
+                    }
+                    case "sendPlayerBoolean" -> {
+                        boolean answer = (Boolean) args[1];
+                        sentBooleans.add(answer);
+                        enqueueCallback(handler, ClientCallbackMethod.GAME_SELECT, gameId,
+                            answer ? nextDecisionMessage : returnSelectMessage);
+                        return true;
+                    }
+                    default -> {
+                        return defaultReturnValue(method.getReturnType());
+                    }
+                }
+            }
+        ));
+
+        addActiveGame(handler, gameId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", combatView);
+        setField(handler, "pendingAction", new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_SELECT,
+            combatMessage,
+            "Declare blockers",
+            48
+        ));
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, null, new String[]{"p41:p32"}
+        );
+
+        // the attacker question is cancelled, then the blocks (none) are confirmed
+        assertThat(sentBooleans).containsExactly(false, true);
+        assertThat(result.success).isFalse();
+        assertThat(result.declared).isEmpty();
+        assertThat(result.failed).containsExactly(Map.of("id", "p41", "reason",
+            "attacker p32 is not a valid block target: Servo Token has flying and Zombie Army Token has "
+                + "neither flying nor reach (it can block: Goblin Raider)"));
+    }
+
+    @Test
+    void blockersAndIncomingAttackersComeWithTheirKeywords() throws Exception {
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID spiderUuid = UUID.randomUUID();
+        UUID servoUuid = UUID.randomUUID();
+        PlayerView me = playerView(playerId, "TestPlayer", "p1");
+        putCreatures(me, spiderUuid, "p41", "Giant Spider");
+        @SuppressWarnings("unchecked")
+        Map<UUID, Object> battlefield = (Map<UUID, Object>) getField(me, "battlefield");
+        setField(battlefield.get(spiderUuid), "rules", List.of("Reach"));
+        CardView servo = cardView(servoUuid, "p32", "Servo Token");
+        setField(servo, "rules", List.of("Flying", "Trample", "Indestructible", "Haste"));
+        GameView view = gameView(48, List.of(me), new CardsView());
+        setField(view, "myPlayerId", playerId);
+        setField(view, "combat", List.of(combatGroup(servo, null)));
+        var options = new LinkedHashMap<String, Serializable>();
+        options.put("possibleBlockers", new ArrayList<>(List.of(spiderUuid)));
+
+        projectDecision(handler, gameId, playerId, view, new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_SELECT,
+            new GameClientMessage(view, options, "Declare blockers"),
+            "Declare blockers",
+            48
+        ));
+
+        ActionResult result = handler.getActionChoices(null);
+
+        assertThat(result.incoming_attackers).singleElement().satisfies(attacker -> assertThat(attacker)
+            .containsEntry("name", "Servo Token")
+            .containsEntry("keywords", List.of("flying", "trample", "indestructible")));
+        assertThat(result.choices).singleElement().satisfies(blocker -> assertThat(blocker)
+            .containsEntry("choice_type", "blocker")
+            .containsEntry("keywords", List.of("reach")));
+    }
+
+    @Test
+    void aTargetComesWithItsKeywords() throws Exception {
+        // Planet Killer was indestructible, and the model aimed Feed the Swarm at it from a list that didn't say so
+        UUID playerId = UUID.randomUUID();
+        UUID killerId = UUID.randomUUID();
+        UUID automatonId = UUID.randomUUID();
+        PlayerView me = playerView(playerId, "TestPlayer", "p1");
+        PlayerView albin = playerView(UUID.randomUUID(), "Albin", "p2");
+        putCreatures(albin, killerId, "p32", "Planet Killer", automatonId, "p10", "Stridehangar Automaton");
+        @SuppressWarnings("unchecked")
+        Map<UUID, Object> battlefield = (Map<UUID, Object>) getField(albin, "battlefield");
+        setField(battlefield.get(killerId), "rules", List.of("Flying", "Indestructible",
+            "{this} attacks each combat if able.", "Trample", "Haste"));
+        setField(battlefield.get(automatonId), "rules", List.of("Thopters you control get +1/+1."));
+        GameView view = gameView(7, List.of(me, albin), new CardsView());
+
+        Map<String, Object> killer = new LinkedHashMap<>();
+        Map<String, Object> automaton = new LinkedHashMap<>();
+        cardFormatter().buildTargetInfo(killer, killerId, null, view, playerId);
+        cardFormatter().buildTargetInfo(automaton, automatonId, null, view, playerId);
+
+        assertThat(killer)
+            .containsEntry("target_type", "permanent")
+            .containsEntry("controller", "Albin")
+            .containsEntry("keywords", List.of("flying", "indestructible", "trample"));
+        assertThat(automaton).containsEntry("target_type", "permanent").doesNotContainKey("keywords");
+    }
+
+    @Test
+    void keywordsAreTheCardsOwnKeywordLinesOnly() throws Exception {
+        // "Other artifact creatures you control have flying" gives flying to the others, not to Krang
+        PermanentView krang = permanentView(UUID.randomUUID(), "p6", "Krang, Utrom Warlord", false);
+        setField(krang, "rules", List.of(
+            "Other artifact creatures you control have flying, trample, indestructible, and haste.",
+            "Ward&mdash;Sacrifice a legendary artifact or legendary creature.",
+            "Deathtouch <i>(Any amount of damage this deals to a creature is enough to destroy it.)</i>",
+            "Flying, vigilance",
+            "Haste",
+            "Protection from red",
+            "Swampwalk",
+            "{this} can't block.",
+            "Whenever {this} attacks, draw a card."));
+        PermanentView spider = permanentView(UUID.randomUUID(), "p7", "Giant Spider", false);
+        setField(spider, "rules", List.of("Reach"));
+        PermanentView thopter = permanentView(UUID.randomUUID(), "p8", "Thopter Token", false);
+        setField(thopter, "rules", List.of("Flying"));
+
+        assertThat(BridgeCardFormatter.keywords(krang)).containsExactly(
+            "ward: sacrifice a legendary artifact or legendary creature", "deathtouch", "flying", "vigilance",
+            "protection from red", "swampwalk", "can't block");
+        assertThat(BridgeCardFormatter.blockRefusalReason(thopter, spider)).isNull();
+        assertThat(BridgeCardFormatter.blockRefusalReason(spider, krang)).isEqualTo("Krang, Utrom Warlord can't block");
     }
 
     @Test

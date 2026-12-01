@@ -47,7 +47,9 @@ public class ActionResult {
         conditional = "action_pending")
     public Boolean board_unchanged;
 
-    @ResultField(description = "Available choices with index and name",
+    @ResultField(description = "Available choices with index and name; a permanent to target, attack or block "
+        + "with comes with its keywords now (flying, reach, indestructible, hexproof, protection from...), "
+        + "including those other cards give it",
         conditional = "action_pending")
     public List<Map<String, Object>> choices;
 
@@ -58,7 +60,7 @@ public class ActionResult {
     @ResultField(description = "declare_attackers or declare_blockers")
     public String combat_phase;
 
-    @ResultField(description = "Combat groups",
+    @ResultField(description = "Combat groups, each creature with its keywords",
         conditional = "action_pending")
     public List<Map<String, Object>> combat;
 
@@ -82,11 +84,12 @@ public class ActionResult {
         conditional = "action_pending")
     public Integer land_drops_used;
 
-    @ResultField(description = "Pre-declared attackers",
+    @ResultField(description = "Pre-declared attackers, with their keywords",
         conditional = "action_pending")
     public List<Map<String, Object>> already_attacking;
 
-    @ResultField(description = "Attackers (during declare_blockers)",
+    @ResultField(description = "Attackers (during declare_blockers), with their keywords: "
+        + "one with flying can only be blocked by a creature with flying or reach",
         conditional = "action_pending")
     public List<Map<String, Object>> incoming_attackers;
 

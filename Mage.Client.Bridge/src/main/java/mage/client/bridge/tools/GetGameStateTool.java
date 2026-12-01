@@ -45,7 +45,7 @@ public class GetGameStateTool {
         @ResultField(description = "Stack: name, rules, targets")
         public List<Map<String, Object>> stack;
 
-        @ResultField(description = "Combat groups")
+        @ResultField(description = "Combat groups, each creature with its keywords")
         public List<Map<String, Object>> combat;
 
         @ResultField(description = "Sequence number")

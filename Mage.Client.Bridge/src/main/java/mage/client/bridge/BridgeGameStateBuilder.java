@@ -266,6 +266,7 @@ public final class BridgeGameStateBuilder {
                     attackerInfo.put("power", attacker.getPower());
                     attackerInfo.put("toughness", attacker.getToughness());
                 }
+                BridgeCardFormatter.putKeywords(attackerInfo, attacker);
                 attackers.add(attackerInfo);
             }
             groupInfo.put("attackers", attackers);
@@ -281,6 +282,7 @@ public final class BridgeGameStateBuilder {
                     blockerInfo.put("power", blocker.getPower());
                     blockerInfo.put("toughness", blocker.getToughness());
                 }
+                BridgeCardFormatter.putKeywords(blockerInfo, blocker);
                 blockers.add(blockerInfo);
             }
             if (!blockers.isEmpty()) {

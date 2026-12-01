@@ -1,6 +1,7 @@
 package mage.client.bridge.processor;
 
 import mage.choices.Choice;
+import mage.client.bridge.BridgeCardFormatter;
 import mage.client.bridge.BridgeOracleTextService;
 import mage.client.bridge.BridgePromptFormatting;
 import mage.client.bridge.PendingAction;
@@ -507,6 +508,7 @@ public final class BridgePublishedQueryBuilder {
                                     attackerInfo.put("power", attacker.getPower());
                                     attackerInfo.put("toughness", attacker.getToughness());
                                 }
+                                BridgeCardFormatter.putKeywords(attackerInfo, attacker);
                                 alreadyAttacking.add(attackerInfo);
                             }
                         }
@@ -530,6 +532,7 @@ public final class BridgePublishedQueryBuilder {
                             choiceEntry.put("power", permanent.getPower());
                             choiceEntry.put("toughness", permanent.getToughness());
                         }
+                        BridgeCardFormatter.putKeywords(choiceEntry, permanent);
                         choiceEntry.put("choice_type", "attacker");
                         choiceList.add(choiceEntry);
                         indexToUuid.add(attackerId);
@@ -563,6 +566,7 @@ public final class BridgePublishedQueryBuilder {
                                     attackerInfo.put("power", attacker.getPower());
                                     attackerInfo.put("toughness", attacker.getToughness());
                                 }
+                                BridgeCardFormatter.putKeywords(attackerInfo, attacker);
                                 incomingAttackers.add(attackerInfo);
                             }
                         }
@@ -586,6 +590,7 @@ public final class BridgePublishedQueryBuilder {
                             choiceEntry.put("power", permanent.getPower());
                             choiceEntry.put("toughness", permanent.getToughness());
                         }
+                        BridgeCardFormatter.putKeywords(choiceEntry, permanent);
                         choiceEntry.put("choice_type", "blocker");
                         choiceList.add(choiceEntry);
                         indexToUuid.add(blockerId);
