@@ -106,7 +106,7 @@ class GatewayWatchdogTest {
         try {
             JsonObject d = pc.diagnostics();
             for (String key : new String[]{"connected", "relinking", "released", "graceRemainingSecs",
-                    "gamesInProgress", "pendingGapEvents", "outboundFrames", "outboundChars",
+                    "gamesInProgress", "pendingGapEvents", "skippedGaps", "outboundFrames", "outboundChars",
                     "replayStates", "replayPrompts", "sessionGameIds", "failedKeepAlives",
                     "lobbyPublishFailures", "relinkAttempts", "simsAlive"}) {
                 assertTrue(d.has(key), "session diagnostics are missing " + key);

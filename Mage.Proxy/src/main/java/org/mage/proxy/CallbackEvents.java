@@ -5,10 +5,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mage.interfaces.callback.ClientCallback;
 import mage.interfaces.callback.ClientCallbackMethod;
+import mage.interfaces.callback.ClientCallbackType;
 
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Stateless helpers that classify server callbacks and turn them into web events. */
 final class CallbackEvents {
@@ -38,6 +40,27 @@ final class CallbackEvents {
 
     static boolean endsGame(ClientCallbackMethod m) {
         return m == ClientCallbackMethod.GAME_OVER || m == ClientCallbackMethod.END_GAME_INFO;
+    }
+
+    /**
+     * How long a callback that came after a gap in the message ids may wait for the gap
+     * ({@link CallbackSequencer}). In play most gaps never fill: the server drops a game
+     * update a newer one replaced, and sends a prompt ahead of the updates still queued.
+     * Only a table change (a game opening, ending, the next game of a match) or an event of
+     * a game this session doesn't know yet can be harmed by going early: processCallback
+     * drops the latter as a foreign game's (the reconnect restore the sequencer is for).
+     * Those keep the long wait; prompts, updates and chat of a known game don't.
+     */
+    static long gapWaitMs(ClientCallback callback, Predicate<UUID> ownsGame) {
+        ClientCallbackMethod m = callback.getMethod();
+        if (m == null || m.getType() == ClientCallbackType.TABLE_CHANGE) {
+            return CallbackSequencer.GAP_TIMEOUT_MS;
+        }
+        UUID objectId = callback.getObjectId();
+        if (objectId != null && isGameRelated(m) && !ownsGame.test(objectId)) {
+            return CallbackSequencer.GAP_TIMEOUT_MS;
+        }
+        return CallbackSequencer.SHORT_GAP_WAIT_MS;
     }
 
     static boolean isGamePrompt(ClientCallbackMethod method) {

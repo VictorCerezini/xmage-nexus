@@ -145,9 +145,9 @@ public class ProxyClient implements MageClient, CommandContext {
 
     private final CallbackSequencer<ClientCallback> sequencer = new CallbackSequencer<>(
             ClientCallback::getMessageId,
+            cb -> CallbackEvents.gapWaitMs(cb, gameId -> games.owns(gameId)),
             cb -> callbackExecutor.execute(() -> processCallback(cb)),
-            sequencerTimer,
-            CallbackSequencer.GAP_TIMEOUT_MS);
+            sequencerTimer);
 
     /**
      * Normalizes the server host so the session key (Gateway.handleConnect)
@@ -326,6 +326,7 @@ public class ProxyClient implements MageClient, CommandContext {
         out.addProperty("graceRemainingSecs", graceRemainingSecs());
         out.addProperty("gamesInProgress", games.inProgressCount());
         out.addProperty("pendingGapEvents", sequencer.pending());
+        out.addProperty("skippedGaps", sequencer.skippedGaps());
         out.addProperty("outboundFrames", connections.outboundFrames());
         out.addProperty("outboundChars", connections.outboundChars());
         out.addProperty("replayStates", replay.stateCount());
