@@ -19,6 +19,13 @@
   </tr>
 </table>
 
+## What's new in 0.9.16
+
+- **Pass on a new spell or trigger right away**: after something went on the stack, it took about a second before you could confirm it and let it resolve. The app held the prompt while it waited for game updates the server had already replaced with newer ones. It no longer waits for those, so the button and Space work as soon as the spell shows up.
+- **Model seats see keywords in their choices**: target, attacker and blocker lists showed only a creature's name and size. A model aimed Feed the Swarm at an indestructible Planet Killer. These lists now include keywords like flying, indestructible, hexproof, ward, protection and deathtouch, including ones another card gives.
+- **Model seats are told why a block was refused**: a refused block now says why, for example "Servo Token has flying and Zombie Army Token has neither flying nor reach". Before, the model reported these correct refusals as bugs.
+- **New components**: the model-seat and server-link files changed, so the app downloads its components again the first time it starts after the update.
+
 ## What's new in 0.9.15
 
 - **Model seats know what an opponent's spell does**: while a spell waited on the stack, the model saw only its name and its owner. It let Fabricate resolve while holding Force of Negation. Spells on the stack now come with their rules text, so the model can decide whether to answer them.
