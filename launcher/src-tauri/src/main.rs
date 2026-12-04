@@ -693,6 +693,16 @@ fn bootstrap(app: &AppHandle, remote: Option<ComponentsManifest>) -> Result<(), 
     if let Some(splash) = app.get_webview_window("splash") {
         let _ = splash.close();
     }
+    // the release folders earlier updates left behind (about 0.7 GB each); deleting one takes
+    // seconds, so only now that everything runs from this release, and off the start path
+    let cleanup_paths = paths.clone();
+    let keep = release.clone();
+    std::thread::spawn(move || {
+        let removed = layout::remove_other_releases(&cleanup_paths, &keep);
+        if removed > 0 {
+            eprintln!("[bootstrap] removed {removed} old component release folder(s), kept {keep}");
+        }
+    });
     Ok(())
 }
 

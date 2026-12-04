@@ -43,6 +43,43 @@ pub fn mark_installed(paths: &Paths, release: &str) -> Result<(), LayoutError> {
     Ok(())
 }
 
+/// Release folders other than `keep`: what earlier updates left behind. Each one holds a
+/// whole runtime, server and model-seat files (about 0.7 GB), and nothing ever removed them:
+/// after forty updates they took 28 GB. Only folders named like a release (starting with a
+/// digit); files and links are never touched.
+pub fn other_releases(paths: &Paths, keep: &str) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(&paths.components) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name != keep && name.chars().next().is_some_and(|c| c.is_ascii_digit())
+        })
+        .map(|e| e.path())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// Deletes the release folders earlier updates left behind ([`other_releases`]). Best
+/// effort: a folder a running process still holds a file of stays, and goes on a later
+/// start. Returns how many folders went.
+pub fn remove_other_releases(paths: &Paths, keep: &str) -> usize {
+    let mut removed = 0;
+    for dir in other_releases(paths, keep) {
+        // the marker first: a folder left half deleted is never taken for an installed release
+        let _ = std::fs::remove_file(dir.join(INSTALLED_MARKER));
+        if std::fs::remove_dir_all(&dir).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 pub fn missing_components(
     manifest: &ComponentsManifest,
     target: &str,
@@ -411,6 +448,44 @@ mod tests {
                 "proxy": {"t1": {"url": "file:///p", "sha256": "bb", "bytes": 2}}}}"#,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn an_update_removes_the_release_folders_left_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = resolve(dir.path());
+        for release in ["0.9.14", "0.9.15", "0.9.16"] {
+            mark_installed(&paths, release).unwrap();
+            std::fs::create_dir_all(component_dir(&paths, release, "server").join("lib")).unwrap();
+            std::fs::write(component_dir(&paths, release, "server").join("lib").join("a.jar"), b"x").unwrap();
+        }
+        // a download that never finished is a leftover too
+        std::fs::create_dir_all(release_dir(&paths, "0.9.13").join("jre")).unwrap();
+        // not a release folder, and a file: both stay
+        std::fs::create_dir_all(paths.components.join("notes")).unwrap();
+        std::fs::write(paths.components.join("0.9.12.tar.gz"), b"x").unwrap();
+
+        assert_eq!(
+            other_releases(&paths, "0.9.16"),
+            vec![release_dir(&paths, "0.9.13"), release_dir(&paths, "0.9.14"), release_dir(&paths, "0.9.15")]
+        );
+        assert_eq!(remove_other_releases(&paths, "0.9.16"), 3);
+        assert!(is_installed(&paths, "0.9.16"));
+        assert!(component_dir(&paths, "0.9.16", "server").join("lib").join("a.jar").is_file());
+        for gone in ["0.9.13", "0.9.14", "0.9.15"] {
+            assert!(!release_dir(&paths, gone).exists(), "{gone} is still there");
+        }
+        assert!(paths.components.join("notes").is_dir());
+        assert!(paths.components.join("0.9.12.tar.gz").is_file());
+        assert_eq!(remove_other_releases(&paths, "0.9.16"), 0, "nothing left to remove");
+    }
+
+    #[test]
+    fn removing_old_releases_without_a_components_folder_is_a_no_op() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = resolve(&dir.path().join("missing"));
+        assert!(other_releases(&paths, "0.9.16").is_empty());
+        assert_eq!(remove_other_releases(&paths, "0.9.16"), 0);
     }
 
     #[test]
