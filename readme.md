@@ -19,6 +19,11 @@
   </tr>
 </table>
 
+## What's new in 0.9.17
+
+- **Old versions no longer fill your disk**: every update downloaded a new set of components (about 0.7 GB) and kept all the old ones. After many updates the app's data folder could reach tens of GB. Once the game is up, the app now deletes the old sets in the background and keeps only the one it uses.
+- **No new components**: this update uses the same components as 0.9.16, so nothing large is downloaded.
+
 ## What's new in 0.9.16
 
 - **Pass on a new spell or trigger right away**: after something went on the stack, it took about a second before you could confirm it and let it resolve. The app held the prompt while it waited for game updates the server had already replaced with newer ones. It no longer waits for those, so the button and Space work as soon as the spell shows up.
