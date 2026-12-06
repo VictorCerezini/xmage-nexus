@@ -4,6 +4,8 @@
 
 > **Note:** XMage Nexus is an independent modern client interface. The rules engine and card database remain the battle-tested XMage Java server (`Mage.Server`).
 
+> **This fork** adds **AI model seats**: Claude, ChatGPT, Gemini and other language models can take a seat at the table and play a full game. See [This fork: AI model seats](#this-fork-ai-model-seats).
+
 <p align="center">
   <img src="docs/media/mythic-summon.gif" alt="Casting a mythic: the board darkens and the card slams onto the battlefield" width="800">
 </p>
@@ -18,6 +20,20 @@
     <td align="center"><b>Compact cards</b>: Arena-style art-crop tiles, one click in Settings → Board</td>
   </tr>
 </table>
+
+## This fork: AI model seats
+
+This fork, by [Victor Cerezini](https://github.com/VictorCerezini), lets a language model take a seat in place of a human and play a full game of Magic.
+
+- **Five providers:** Claude, ChatGPT, Google (the Gemini models of an Antigravity subscription), an OpenRouter free model, or Z.ai GLM.
+- **Each model plays through its own agent CLI** (Claude Code, Codex, Antigravity CLI or OpenCode) on your existing sign-in. It runs from a folder of its own with only the game tools, so it never touches your own setup.
+- **The game tools are a bridge into the XMage server:** the board, the legal choices for each decision, mana plans and the game log. After each game the model reports whether the tools worked, and those reports drive the bridge fixes.
+- **Table chat is optional**, with three personalities (Standard, Competitive, Spicy) and fixed limits on what a model may write.
+- **A 1v1 game against XMage's own "Mad AI"** took 1 to 2 minutes and 0.3M to 3.4M input tokens, most of them cached.
+
+Also in this fork: games that come back after a power cut or crash, and Ctrl+Z that steps back through every player's priority, not only your own.
+
+The Windows app with model seats is on this fork's [Releases](https://github.com/VictorCerezini/xmage-nexus/releases) page, and each release lists what changed. The code is on the [`llm-seats`](https://github.com/VictorCerezini/xmage-nexus/tree/llm-seats) branch; setup for developers is in its readme, under "Variant C".
 
 ## Play
 
