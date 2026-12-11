@@ -85,9 +85,9 @@ come from the machine. OpenCode 1 (npm `opencode-ai`) and OpenCode 2 (npm `@open
 work. OpenCode 2 plays through a private, password-protected server for each
 seat, never its background service. It keeps keys in its own store, and imports
 the keys OpenCode 1 saved when it first opens the isolated OpenCode home. Model seats offer the ChatGPT models
-`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-luna` and `gpt-6.1-terra`. An older Codex
+`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6-luna` and `gpt-6.1-terra`. An older Codex
 lists fewer of them (0.153 offers only `gpt-6-astra`, which seats no longer
-offer; Codex 0.169 lists all four).
+offer; Codex 0.177 lists all four).
 
 ## Commands
 
