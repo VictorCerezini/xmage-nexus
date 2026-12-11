@@ -8,7 +8,7 @@ the game as MCP tools on loopback) and starts one CLI player per game:
 |---|---|---|
 | ChatGPT (`chatgpt_subscription`) | Codex CLI | your Codex ChatGPT login (`codex login`) |
 | Claude (`claude_subscription`) | Claude Code | your Claude subscription login (`claude auth login --claudeai`) |
-| Google (`google_subscription`) | Antigravity CLI (`agy`) | your Google login in the Antigravity CLI (start `agy` once and sign in) |
+| Gemini (`google_subscription`) | Antigravity CLI (`agy`) | your Google login in the Antigravity CLI (start `agy` once and sign in) |
 | OpenRouter free models (`openrouter_free`) | OpenCode | key in the isolated OpenCode home (`python -m llm.sign_in openrouter`) |
 | Z.ai GLM Coding Plan (`zai_coding_plan`) | OpenCode | key in the isolated OpenCode home (`python -m llm.sign_in zai`) |
 | OpenCode Go (`opencode_go`) | OpenCode | Go subscription key in the isolated OpenCode home (`python -m llm.sign_in opencode-go`) |

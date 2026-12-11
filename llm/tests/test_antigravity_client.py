@@ -1,4 +1,4 @@
-"""Google (Antigravity CLI) seats with a fake agy: isolation, the catalog and the event trace, no model run."""
+"""Gemini (Antigravity CLI) seats with a fake agy: isolation, the catalog and the event trace, no model run."""
 
 import json
 import os
@@ -92,7 +92,7 @@ def test_a_choice_runs_the_model_agy_listed(model, reasoning, listed, fake_agy):
     "selection", [("gemini-4-hydrogen", "max"), ("gemini-4-carbon", "high"), ("claude-sonnet-4-6", "high")]
 )
 def test_unavailable_model_or_level_is_rejected(selection):
-    with pytest.raises(ValueError, match=r"not in the Google model catalog|does not support"):
+    with pytest.raises(ValueError, match=r"not in the Gemini model catalog|does not support"):
         antigravity_client.validate_selection(catalog(), *selection)
 
 
@@ -261,7 +261,7 @@ def test_missing_executable_asks_for_setup(monkeypatch, tmp_path):
 
 def test_the_provider_is_offered_next_to_the_others():
     provider = providers.get("google_subscription")
-    assert provider.label == "Google"
+    assert provider.label == "Gemini"
     assert provider.start is antigravity_client.start
     others = [item for item in providers.PROVIDERS.values() if item is not provider]
     assert provider.events_file not in {item.events_file for item in others}
@@ -276,6 +276,6 @@ def test_the_provider_is_offered_next_to_the_others():
     entry = providers.discover_all(fake)["unavailable"][0]
     assert entry == {
         "id": "google_subscription",
-        "playerName": "Google",
+        "playerName": "Gemini",
         "reason": antigravity_client.SIGN_IN_STEPS,
     }

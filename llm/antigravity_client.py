@@ -18,7 +18,7 @@ from llm.claude_client import SYSTEM_PROMPT
 from llm.subscription_client import CHAT_TOOL, TOOLS
 
 PROVIDER = "google_subscription"
-NAME = "Google"
+NAME = "Gemini"
 AUTH = "your Google login in the Antigravity CLI"
 MODEL = "gemini-4-hydrogen"
 # agy names one model per reasoning level ("gemini-4-hydrogen-high"); the picker shows the model once with
@@ -252,7 +252,7 @@ def read_catalog(listing):
                 "isDefault": model == default_model,
             }
         )
-    return {"id": PROVIDER, "playerType": "Google subscription", "playerName": NAME, "auth": AUTH, "models": models}
+    return {"id": PROVIDER, "playerType": "Gemini subscription", "playerName": NAME, "auth": AUTH, "models": models}
 
 
 def discover():
@@ -291,7 +291,7 @@ def validate_selection(catalog, model, reasoning):
             if reasoning not in item["efforts"]:
                 raise ValueError(f"{model} does not support reasoning level {reasoning}")
             return
-    raise ValueError(f"{model} is not in the Google model catalog; refresh the model list")
+    raise ValueError(f"{model} is not in the Gemini model catalog; refresh the model list")
 
 
 if __name__ == "__main__":
