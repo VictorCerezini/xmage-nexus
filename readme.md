@@ -19,6 +19,12 @@
   </tr>
 </table>
 
+## What's new in 0.9.18
+
+- **GPT-6.3 Astra for ChatGPT seats**: ChatGPT model seats now offer GPT-6.3 Astra in place of GPT-6.2 Astra and start with it by default. It also has a new "persistent" reasoning level.
+- **Google seats are now called Gemini**: the seats that play through your Antigravity subscription show as Gemini in the seat list and in games ("Gemini 2"), like ChatGPT and Claude. You still sign in with your Google account as before, and your saved settings keep working.
+- **New components**: the model-seat files changed, so the app downloads its components again the first time it starts after the update.
+
 ## What's new in 0.9.17
 
 - **Old versions no longer fill your disk**: every update downloaded a new set of components (about 0.7 GB) and kept all the old ones. After many updates the app's data folder could reach tens of GB. Once the game is up, the app now deletes the old sets in the background and keeps only the one it uses.
