@@ -19,6 +19,11 @@
   </tr>
 </table>
 
+## What's new in 0.9.19
+
+- **Model seats work with OpenCode 2.5**: after updating OpenCode to 2.5, OpenCode Zen and OpenCode Go said they listed no model this OpenCode version could play, and OpenRouter and GLM lost their reasoning levels. OpenCode 2.5 answers before it has loaded its model list; the app now waits until the list is ready before reading it.
+- **New components**: the model-seat files changed, so the app downloads its components again the first time it starts after the update.
+
 ## What's new in 0.9.18
 
 - **GPT-6.3 Astra for ChatGPT seats**: ChatGPT model seats now offer GPT-6.3 Astra in place of GPT-6.2 Astra and start with it by default. It also has a new "persistent" reasoning level.
