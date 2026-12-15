@@ -76,6 +76,8 @@ SESSION_PERMISSIONS = session_permissions(PERMISSIONS)
 # A named session saves OpenCode 2 a model request to give it a title.
 SESSION_TITLE = "XMage game"
 SERVER_START_SECONDS = 60
+# opencode models waits up to 5 seconds for the plugin list; each api call here starts OpenCode once more.
+PLUGIN_WAIT_SECONDS = 10
 _MAJOR_VERSIONS = {}
 
 
@@ -255,12 +257,10 @@ def api(exe, url, env, method, path, body=None):
         return None
 
 
-def start_server(exe, env, stderr, *, wait_for_tools=True, permissions=None):
-    """OpenCode 2's private server for one player, with its session ready: (server process, url, session id).
+def serve(exe, env, out):
+    """Start OpenCode 2's server, listening only on this computer: (server process, url).
 
-    It listens only on this computer, behind a random password that env now carries for run and api. The
-    player starts once the game tools are connected: run --standalone sends the first model request before
-    they are, so the model would begin without them.
+    It sits behind a random password that env now carries for run and api.
     """
     env["OPENCODE_PASSWORD"] = secrets.token_urlsafe(24)
     port = free_port()
@@ -270,10 +270,21 @@ def start_server(exe, env, stderr, *, wait_for_tools=True, permissions=None):
         cwd=paths.PLAYER_CWD,
         env=env,
         stdin=subprocess.DEVNULL,
-        stdout=stderr,
-        stderr=stderr,
+        stdout=out,
+        stderr=out,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    return server, url
+
+
+def start_server(exe, env, stderr, *, wait_for_tools=True, permissions=None):
+    """OpenCode 2's private server for one player, with its session ready: (server process, url, session id).
+
+    It listens only on this computer, behind a random password that env now carries for run and api. The
+    player starts once the game tools are connected: run --standalone sends the first model request before
+    they are, so the model would begin without them.
+    """
+    server, url = serve(exe, env, stderr)
     try:
         wait_for_server(exe, url, env, server, game_tools=wait_for_tools)
         body = {"title": SESSION_TITLE, "permissions": SESSION_PERMISSIONS if permissions is None else permissions}
@@ -452,7 +463,7 @@ def get_json(url, key=None, user_agent=None):
 def read_efforts(provider):
     """Reasoning variants OpenCode knows for each of a provider's models, from its refreshed catalog."""
     if served():
-        return parse_model_list(run_cli(["api", "--standalone", "GET", "/api/model"]).stdout, provider)
+        return parse_model_list(served_model_list(), provider)
     result = subprocess.run(
         [executable(), "models", provider, "--verbose", "--refresh", "--pure"],
         cwd=paths.PLAYER_CWD,
@@ -480,15 +491,34 @@ def parse_models(text):
     return efforts
 
 
-def parse_model_list(text, provider):
-    """OpenCode 2's model list (GET /api/model): each of the provider's models with its variant names."""
+def served_model_list(exe=None):
+    """OpenCode 2's model list (GET /api/model) once its plugins have loaded the providers; None if unreadable.
+
+    Since OpenCode 2.5 a server answers before that, so a one-off api --standalone call lists no model at all.
+    A private server is asked until its plugin list fills, as opencode models does, and then stopped.
+    """
+    exe = exe or executable()
+    env = clean_env()
+    server, url = serve(exe, env, subprocess.DEVNULL)
     try:
-        listed = json.loads(text).get("data") or []
-    except (json.JSONDecodeError, AttributeError):
-        return {}
+        wait_for_server(exe, url, env, server, game_tools=False)
+        deadline = time.monotonic() + PLUGIN_WAIT_SECONDS
+        # An OpenCode without the plugin route (None) has its providers ready when it answers.
+        while (plugins := api(exe, url, env, "GET", "/api/plugin")) is not None and not plugins.get("data"):
+            if time.monotonic() > deadline:
+                break
+            time.sleep(0.1)
+        return api(exe, url, env, "GET", "/api/model")
+    finally:
+        stop_process(server)
+
+
+def parse_model_list(listing, provider):
+    """OpenCode 2's model list (GET /api/model): each of the provider's models with its variant names."""
+    listed = listing.get("data") if isinstance(listing, dict) else None
     return {
         item["id"]: [variant["id"] for variant in item.get("variants") or [] if variant.get("id")]
-        for item in listed
+        for item in listed or []
         if isinstance(item, dict) and item.get("providerID") == provider and item.get("id")
     }
 

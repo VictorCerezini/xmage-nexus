@@ -262,6 +262,8 @@ def fake_api(opencode2, monkeypatch):
     state = {
         "mcp": [None, {"data": []}, {"data": [{"name": "mage", "status": {"status": "connected"}}]}],
         "session": {"data": {"id": "ses_test"}},
+        "plugin": [{"data": [{"id": "built-in"}]}],
+        "model": {"data": []},
         "server": FakeServer(),
         "requests": [],
         "stopped": [],
@@ -273,8 +275,11 @@ def fake_api(opencode2, monkeypatch):
 
     def api(exe, url, env, method, path, body=None):
         state["requests"].append((method, path, body, env.get("OPENCODE_PASSWORD")))
-        if path == "/api/mcp":
-            return state["mcp"].pop(0) if len(state["mcp"]) > 1 else state["mcp"][0]
+        if path in ("/api/mcp", "/api/plugin"):
+            answers = state[path.rsplit("/", 1)[1]]
+            return answers.pop(0) if len(answers) > 1 else answers[0]
+        if path == "/api/model":
+            return state["model"]
         return state["session"]
 
     monkeypatch.setattr(opencode_client.subprocess, "Popen", popen)
@@ -478,9 +483,12 @@ def test_opencode2_sign_in_check_reads_only_the_list_of_names(opencode2, monkeyp
     assert calls[0] == ["auth", "list", "--standalone", "--format", "json"]
 
 
-def test_opencode2_model_list_gives_each_models_variants(opencode2, monkeypatch):
-    # The shape of GET /api/model (2.2.5), trimmed to what is read.
-    listing = {
+def test_opencode2_model_list_is_read_once_the_plugins_have_loaded(fake_api):
+    # Since 2.5 the server answers before its plugins load the providers, and then lists no model.
+    fake_api["mcp"] = [{"data": []}]
+    fake_api["plugin"] = [{"data": []}, {"data": []}, {"data": [{"id": "built-in"}]}]
+    # The shape of GET /api/model (2.2.5 and 2.5.1), trimmed to what is read.
+    fake_api["model"] = {
         "location": {"directory": "x"},
         "data": [
             {
@@ -492,12 +500,35 @@ def test_opencode2_model_list_gives_each_models_variants(opencode2, monkeypatch)
             {"id": "glm-5.3", "providerID": "zai-coding-plan", "variants": [{"id": "max", "settings": {}}]},
         ],
     }
-    calls = []
-    monkeypatch.setattr(
-        opencode_client,
-        "run_cli",
-        lambda args, **_kwargs: calls.append(args) or SimpleNamespace(returncode=0, stdout=json.dumps(listing)),
-    )
     assert opencode_client.read_efforts("opencode") == {"deepseek-v4.1-flash": ["low", "high"], "big-pickle": []}
-    assert calls == [["api", "--standalone", "GET", "/api/model"]]
-    assert opencode_client.parse_model_list("not json", "opencode") == {}
+    serve = fake_api["serve"]
+    assert serve[1:4] == ["serve", "--hostname", "127.0.0.1"]
+    paths_asked = [request[1] for request in fake_api["requests"]]
+    assert paths_asked == ["/api/mcp"] + ["/api/plugin"] * 3 + ["/api/model"]
+    # Behind the server's own password, and the server is stopped once the list is read.
+    assert {request[3] for request in fake_api["requests"]} == {fake_api["serve_env"]["OPENCODE_PASSWORD"]}
+    assert fake_api["stopped"] == [fake_api["server"]]
+
+
+def test_opencode2_model_list_stops_waiting_for_plugins(fake_api, monkeypatch):
+    # An OpenCode without the plugin route answers None: its models are read at once.
+    fake_api["mcp"] = [{"data": []}]
+    fake_api["plugin"] = [None]
+    fake_api["model"] = {"data": [{"id": "big-pickle", "providerID": "opencode"}]}
+    assert opencode_client.read_efforts("opencode") == {"big-pickle": []}
+    assert [request[1] for request in fake_api["requests"]] == ["/api/mcp", "/api/plugin", "/api/model"]
+    # A plugin list that never fills is waited for only so long.
+    fake_api["requests"].clear()
+    fake_api["plugin"] = [{"data": []}]
+    monkeypatch.setattr(opencode_client, "PLUGIN_WAIT_SECONDS", 0)
+    assert opencode_client.read_efforts("opencode") == {"big-pickle": []}
+    assert [request[1] for request in fake_api["requests"]][-1] == "/api/model"
+    assert fake_api["stopped"] == [fake_api["server"]] * 2
+
+
+def test_opencode2_model_list_server_is_stopped_when_it_fails(fake_api):
+    fake_api["server"] = FakeServer(exit_code=3)
+    with pytest.raises(RuntimeError, match="stopped while starting"):
+        opencode_client.read_efforts("opencode")
+    assert fake_api["stopped"] == [fake_api["server"]]
+    assert opencode_client.parse_model_list(None, "opencode") == {}

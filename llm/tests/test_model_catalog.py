@@ -80,7 +80,14 @@ def test_unavailable_model_or_effort_is_rejected(selection):
             {
                 "models": [
                     {"id": name, "efforts": ["low", "high"]}
-                    for name in ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-6-sol")
+                    for name in (
+                        "gpt-6.3-astra",
+                        "gpt-6.2-astra",
+                        "gpt-6-astra",
+                        "gpt-6.1-sol",
+                        "gpt-5.6-sol",
+                        "gpt-6-sol",
+                    )
                 ]
             },
             *selection,
