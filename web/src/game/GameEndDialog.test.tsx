@@ -197,6 +197,61 @@ describe('GameEndDialog', () => {
     expect(quitMatch).toHaveBeenCalledWith('g-cont')
   })
 
+  it('GME-1: after a won game of a match that goes on, Close leads to sideboarding though the loser is marked as left', () => {
+    const me = makePlayer({ playerId: 'p-hero', name: 'Hero', controlled: true })
+    const rival = makePlayer({ playerId: 'p-rival', name: 'Rival', hasLeft: true })
+    const pending = {
+      deckName: 'Bolt', maindeck: [], sideboard: [], tableId: 't-1', parentTableId: null, timeLeft: 180, limited: false,
+    }
+    setState({
+      phase: 'game',
+      gameId: 'g-won',
+      game: makeGameView({ players: [me, rival] }),
+      gameEnd: {
+        won: true,
+        gameInfo: 'You won the game on turn 12.',
+        matchInfo: 'You need one more win to win the match.',
+        wins: 1,
+        winsNeeded: 2,
+        players: [me, rival],
+      },
+      pendingSideboardScreen: pending,
+    })
+
+    render(<GameEndDialog />)
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar|Close/i }))
+    expect(getState().gameEnd).toBeNull()
+    expect(getState().sideboardScreen).toEqual(pending)
+    expect(getState().phase).toBe('game')
+  })
+
+  it('GME-1: offers returning to the lobby without conceding when the server ended the match', async () => {
+    const { sendPlayerAction, quitMatch } = await import('../net/commands')
+    vi.mocked(sendPlayerAction).mockClear()
+    vi.mocked(quitMatch).mockClear()
+    const me = makePlayer({ playerId: 'p-hero', name: 'Hero', controlled: true })
+    const rival = makePlayer({ playerId: 'p-rival', name: 'Rival', hasLeft: true })
+    setState({
+      phase: 'game',
+      gameId: 'g-alone',
+      game: makeGameView({ players: [me, rival] }),
+      gameEnd: {
+        won: true,
+        gameInfo: 'You won the game on turn 5.',
+        matchInfo: 'You won the match!',
+        matchView: { endTime: '2026-12-12T10:23:08Z' },
+        players: [me, rival],
+      },
+    })
+
+    render(<GameEndDialog />)
+    expect(screen.queryByRole('button', { name: /^(Cerrar|Close)$/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Volver al lobby/i }))
+    await vi.waitFor(() => expect(getState().phase).toBe('lobby'))
+    expect(quitMatch).toHaveBeenCalledWith('g-alone')
+    expect(sendPlayerAction).not.toHaveBeenCalledWith('CONCEDE', 'g-alone')
+  })
+
   it('shows follow button when the table already has a newer game (B.10)', () => {
     setState({
       gameId: 'g-1',

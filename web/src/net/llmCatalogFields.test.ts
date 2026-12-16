@@ -23,7 +23,7 @@ function interfaceFields(name: string): string[] {
 }
 
 describe('the proxy passes every catalog field the page reads', () => {
-  it('LBY-33: every LlmUnavailable field is in the proxy list, signInProgram included', () => {
+  it('LBY-36: every LlmUnavailable field is in the proxy list, signInProgram included', () => {
     const fields = interfaceFields('LlmUnavailable')
     expect(fields).toContain('signInProgram')
     expect(proxyList('UNAVAILABLE_TEXT')).toEqual(expect.arrayContaining(fields))

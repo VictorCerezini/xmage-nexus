@@ -18,6 +18,7 @@ import { translateError } from '../i18n'
 import { isControllingPriority } from './control'
 import { soundManager } from '../audio/soundManager'
 import { resetPromptSound } from '../audio/promptSound'
+import { playPriorityStopCue, type PriorityStopReason } from '../audio/prioritySound'
 import type { AppState } from './state'
 import {
   ROLLBACK_ACCEPT_ACTION, ROLLBACK_DENY_ACTION, ROLLBACK_PENDING_TTL_MS, rollbackAcceptChatText,
@@ -39,6 +40,11 @@ export function setSwitchedHandKey(key: string | null) {
 
 export function setSeatFocus(choice: { playerId: string; combatTurn: number | null } | null) {
   setState({ seatFocus: choice ? { gameId: getState().gameId, ...choice } : null })
+}
+
+/** BRD-37: the pointer moved onto a seat's pill or board (null when it left). */
+export function setSeatPeek(playerId: string | null) {
+  if (getState().seatPeek !== playerId) setState({ seatPeek: playerId })
 }
 
 export function setSpotlight(choice: { gameId: string; playerId: string; pickedIn: string | null } | null) {
@@ -239,8 +245,21 @@ async function exitStagingVia(action: (tableId: string) => Promise<unknown>) {
   }
 }
 
-export function leaveStagingTable() {
-  return exitStagingVia((tableId) => cmds.leaveTable(tableId))
+export async function leaveStagingTable() {
+  const tableId = getState().stagingTableId
+  if (!tableId) return exitStagingVia(async () => undefined)
+  let res: Awaited<ReturnType<typeof cmds.leaveTable>> | undefined
+  try {
+    res = await cmds.leaveTable(tableId)
+  } catch {
+    res = undefined
+  }
+  if (res && !res.ok && getState().stagingTableId === tableId) {
+    const code = (res as { errorCode?: string }).errorCode
+    setState({ error: translateError(res.error || code || 'FAILED', 'leaveTable', code) })
+    return
+  }
+  return exitStagingVia(async () => undefined)
 }
 
 export function removeStagingTable() {
@@ -462,15 +481,15 @@ type SettingsKey = keyof AppState['settings']
 const FX_KEYS: SettingsKey[] = ['effects', 'animationSpeed']
 const AUDIO_KEYS: SettingsKey[] = ['soundEnabled', 'masterVolume', 'sfxVolume', 'uiVolume', 'prioritySound']
 const MUSIC_KEYS: SettingsKey[] = ['musicEnabled', 'musicVolume']
-const APPEARANCE_KEYS: SettingsKey[] = ['appearance', 'sleeveId', 'boardLayout', 'boardLayoutManual', 'uiScale', 'cjkBoost', 'transparentDialogs', 'playmatId', 'cardStyle', 'tapStyle', 'showHandCost', 'showManaSource', 'ptBadgeMode', 'sicknessStyle', 'keywordIcons', 'keywordAura', 'cardRender', 'handRail', 'handRailWidth', 'handRow', 'boardFill', 'boardSpotlight', 'allBoardsView', 'boardSpotlightPanel', 'stackCaption', 'gameUi', 'cardPreviewScale']
+const APPEARANCE_KEYS: SettingsKey[] = ['appearance', 'sleeveId', 'uiScale', 'cjkBoost', 'transparentDialogs', 'playmatId', 'cardStyle', 'tapStyle', 'showHandCost', 'showManaSource', 'ptBadgeMode', 'sicknessStyle', 'keywordAura', 'cardRender', 'handRail', 'handRailWidth', 'handRow', 'boardFill', 'boardSpotlight', 'allBoardsView', 'boardSpotlightPanel', 'stackCaption', 'cardPreviewScale']
 
 function persistClientSettings(next: AppState['settings'], prev: AppState['settings']) {
   const changed = (keys: SettingsKey[]) => keys.some((key) => next[key] !== prev[key])
-  const { effects, animationSpeed, soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound, musicEnabled, musicVolume, appearance, sleeveId, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, keywordIcons, keywordAura, cardRender, handRail, handRailWidth, handRow, boardFill, boardSpotlight, allBoardsView, boardSpotlightPanel, stackCaption, gameUi, cardPreviewScale, boardLayout, boardLayoutManual, uiScale, cjkBoost, transparentDialogs, autoAnswers, choiceMemory, manaPayment, phaseStops, smartStops } = next
+  const { effects, animationSpeed, soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound, musicEnabled, musicVolume, appearance, sleeveId, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, keywordAura, cardRender, handRail, handRailWidth, handRow, boardFill, boardSpotlight, allBoardsView, boardSpotlightPanel, stackCaption, cardPreviewScale, uiScale, cjkBoost, transparentDialogs, autoAnswers, choiceMemory, manaPayment, phaseStops, smartStops } = next
   if (changed(FX_KEYS)) saveFxSettings({ effects, animationSpeed })
   if (changed(AUDIO_KEYS)) saveAudioSettings({ soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound })
   if (changed(MUSIC_KEYS)) saveMusicSettings({ musicEnabled, musicVolume })
-  if (changed(APPEARANCE_KEYS)) saveAppearanceSettings({ appearance, sleeveId, boardLayout, boardLayoutManual, uiScale, cjkBoost, transparentDialogs, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, keywordIcons, keywordAura, cardRender, handRail, handRailWidth, handRow, boardFill, boardSpotlight, allBoardsView, boardSpotlightPanel, stackCaption, gameUi, cardPreviewScale })
+  if (changed(APPEARANCE_KEYS)) saveAppearanceSettings({ appearance, sleeveId, uiScale, cjkBoost, transparentDialogs, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, keywordAura, cardRender, handRail, handRailWidth, handRow, boardFill, boardSpotlight, allBoardsView, boardSpotlightPanel, stackCaption, cardPreviewScale })
   if (changed(['autoAnswers'])) saveAutoAnswers(autoAnswers.map(({ pattern, answer, key }) => (key ? { pattern, answer, key } : { pattern, answer })))
   if (changed(['choiceMemory'])) saveChoiceMemory(choiceMemory.map(({ pattern, value }) => ({ pattern, value })))
   if (changed(['manaPayment'])) saveManaPayment({ ...manaPayment })
@@ -488,8 +507,8 @@ function persistClientSettings(next: AppState['settings'], prev: AppState['setti
 }
 
 function applyRuntimeSettings(settings: AppState['settings']) {
-  const { sleeveId, boardLayout, uiScale, cjkBoost, transparentDialogs, soundEnabled, masterVolume, sfxVolume, uiVolume, musicEnabled, musicVolume } = settings
-  try { applyAppearanceToDocument({ sleeveId, boardLayout, uiScale, cjkBoost, transparentDialogs }, getLanguage()) } catch {}
+  const { sleeveId, uiScale, cjkBoost, transparentDialogs, soundEnabled, masterVolume, sfxVolume, uiVolume, musicEnabled, musicVolume } = settings
+  try { applyAppearanceToDocument({ sleeveId, uiScale, cjkBoost, transparentDialogs }, getLanguage()) } catch {}
   soundManager.setSettings({ soundEnabled, masterVolume, sfxVolume, uiVolume })
   soundManager.setMusicVolume(musicEnabled ? musicVolume : 0)
 }
@@ -534,7 +553,6 @@ export function watchAppearanceStorage(): () => void {
 export function setSetting<K extends keyof AppState['settings']>(key: K, value: AppState['settings'][K]) {
   const prev = getState().settings
   const next = { ...prev, [key]: value }
-  if (key === 'boardLayout') next.boardLayoutManual = true
   if (key === 'handRow' && value === true) next.handRail = false
   if (key === 'handRail' && value === true) next.handRow = false
   if (PRESET_OWNED_KEYS.has(key) && next.gameplayPreset) {
@@ -545,8 +563,10 @@ export function setSetting<K extends keyof AppState['settings']>(key: K, value: 
   persistClientSettings(next, prev)
   if (key === 'autoAnswers') syncAutoAnswersToServer()
   // One set of stops (SET-11): a change from Settings or from the board reaches the
-  // running game's HumanPlayer right away, not on the next game.
-  if (key === 'smartStops' || key === 'phaseStops' || key === 'manaPayment' || key === 'stackSkipStopsOnNew') {
+  // running game's HumanPlayer right away, not on the next game. A sleeve (APR-6) and a mat
+  // (BRD-72) ride in the same object, so changing either mid-game reaches the other seats the
+  // same way.
+  if (key === 'smartStops' || key === 'phaseStops' || key === 'manaPayment' || key === 'stackSkipStopsOnNew' || key === 'sleeveId' || key === 'playmatId') {
     const gameId = getState().gameId
     if (gameId && (getState().game?.players ?? []).some((p) => p.controlled)) pushServerPreferences(next)
   }
@@ -579,6 +599,21 @@ export function applyGameplayPreset(id: GameplayPresetId) {
 }
 
 let lastSmartAnswer: GameView | null = null
+let lastCuedStop: GameView | null = null
+
+/**
+ * Why this priority window is not passed for the player, or null when it is.
+ * Every reason is a moment the player has to act in, which is what the
+ * `on-stop` priority cue announces.
+ */
+function priorityStopReason(s: AppState, game: GameView): PriorityStopReason | null {
+  if (s.feedback) return 'prompt'
+  if (isRollbackVoting(s.rollbackVote, s.gameId)) return 'rollback-vote'
+  if (isControllingPriority(game)) return 'controlled-priority'
+  if (s.combat && s.combat.selectable.length > 0) return 'combat'
+  if (decideStop(game, s.settings.phaseStops).action === 'stop') return 'phase-stop'
+  return null
+}
 
 /** Games whose server goes back to priorities (it sent canUndoPriority: true). There the smart-stops
  * pass goes as PASS_PRIORITY_AUTO, so the server keeps no point to go back to for it: Ctrl+Z skips
@@ -619,14 +654,22 @@ export function maybeAutoPass(game: GameView) {
     lastSmartAnswer = request
     return
   }
-  if (!s.settings.smartStops || s.feedback) return
-  if (isRollbackVoting(s.rollbackVote, s.gameId)) return
-  if (isControllingPriority(game)) return
+  if (!s.settings.smartStops) return
   const me = game.players?.find((p) => p.controlled)
   if (!me?.hasPriority) return
-  if (s.combat && s.combat.selectable.length > 0) return
-  if (!request || s.game !== request || request === lastSmartAnswer) return
-  if (decideStop(game, s.settings.phaseStops).action === 'stop') return
+  // The window the server opened and that is still the one on screen: the
+  // GAME_UPDATEs around it carry no decision to take.
+  if (!request || s.game !== request) return
+
+  const stop = priorityStopReason(s, game)
+  if (stop) {
+    if (request !== lastCuedStop) {
+      lastCuedStop = request
+      playPriorityStopCue(s.settings.prioritySound, s.settings.smartStops, stop)
+    }
+    return
+  }
+  if (request === lastSmartAnswer) return
   lastSmartAnswer = request
   void sendAutoPass(s.gameId)
 }

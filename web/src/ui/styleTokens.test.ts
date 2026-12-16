@@ -49,6 +49,8 @@ function count(source: string): Counts {
 function measure(): Record<string, Counts> {
   const result: Record<string, Counts> = {}
   for (const file of cssFiles(SRC).sort()) {
+    // The baseline is written once and read on every platform: keep its keys
+    // in one spelling, or Windows measures "board\X.css" against nothing.
     const rel = relative(SRC, file).split(sep).join('/')
     if (rel === TOKENS) continue
     const c = count(readFileSync(file, 'utf8'))

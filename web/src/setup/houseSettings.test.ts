@@ -76,8 +76,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('SET-14 house settings', () => {
-  it('SET-14: a new player starts with the house settings', () => {
+describe('SET-17 house settings', () => {
+  it('SET-17: a new player starts with the house settings', () => {
     expect(applyHouseSettings(storage)).toBe(true)
     for (const [key, value] of Object.entries(HOUSE_SETTINGS)) {
       expect(storage.getItem(key), key).toBe(value)
@@ -87,7 +87,7 @@ describe('SET-14 house settings', () => {
     expect(storage.getItem('nexus_setup_v')).toBeNull()
   })
 
-  it('SET-14: a player with settings of their own gets the house ones once; decks and the rest stay', () => {
+  it('SET-17: a player with settings of their own gets the house ones once; decks and the rest stay', () => {
     for (const [k, v] of Object.entries(KEPT)) store.set(k, v)
     store.set(APPEARANCE_KEY, '{"appearance":"dark","uiScale":0.9,"boardLayout":"stack"}')
     store.set(FX_SETTINGS_KEY, '{"effects":true,"animationSpeed":1.5}')
@@ -108,7 +108,7 @@ describe('SET-14 house settings', () => {
     }
   })
 
-  it('SET-14: only once: what a player changes afterwards stays', () => {
+  it('SET-17: only once: what a player changes afterwards stays', () => {
     applyHouseSettings(storage)
     store.set(APPEARANCE_KEY, '{"appearance":"light"}')
     store.set(FX_SETTINGS_KEY, '{"effects":true,"animationSpeed":1}')
@@ -117,19 +117,18 @@ describe('SET-14 house settings', () => {
     expect(storage.getItem(FX_SETTINGS_KEY)).toBe('{"effects":true,"animationSpeed":1}')
   })
 
-  it('SET-14: a browser that cannot save starts anyway, and tries again next time', () => {
+  it('SET-17: a browser that cannot save starts anyway, and tries again next time', () => {
     const failing = memoryStorage(true)
     expect(() => applyHouseSettings(failing)).not.toThrow()
     expect(applyHouseSettings(failing)).toBe(false)
     expect(failing.getItem(HOUSE_SETTINGS_KEY)).toBeNull()
   })
 
-  it('SET-14: the app reads them as the host has them, with animation effects off', () => {
+  it('SET-17: the app reads them as the host has them, with animation effects off', () => {
     applyHouseSettings(storage)
     expect(loadFxSettings()).toEqual({ effects: false, animationSpeed: 1 })
     const look = loadAppearanceSettings()
     expect(look.uiScale).toBe(1.15)
-    expect(look.boardLayout).toBe('pod')
     expect(loadAudioSettings().masterVolume).toBe(0.2)
     expect(loadMusicSettings().musicEnabled).toBe(false)
     expect(loadSmartStops()).toBe(true)
@@ -139,11 +138,11 @@ describe('SET-14 house settings', () => {
     expect(loadHandRequestsAllowed()).toBe(true)
   })
 
-  it('SET-14: animation effects are off by default even where nothing could be saved', () => {
+  it('SET-17: animation effects are off by default even where nothing could be saved', () => {
     expect(loadFxSettings().effects).toBe(false)
   })
 
-  it('SET-14: the keys are the ones the app saves its settings under, and none it keeps for the player', () => {
+  it('SET-17: the keys are the ones the app saves its settings under, and none it keeps for the player', () => {
     for (const key of [
       FX_SETTINGS_KEY, APPEARANCE_KEY, AUDIO_SETTINGS_KEY, MUSIC_SETTINGS_KEY, SOUND_MUSIC_SPLIT_KEY,
       MANA_PAYMENT_KEY, PHASE_STOPS_KEY, SMART_STOPS_KEY, DECK_STACKS_SCALE_KEY, DECK_EDITOR_VIEW_KEY,
@@ -157,7 +156,7 @@ describe('SET-14 house settings', () => {
     }
   })
 
-  it('SET-14: the page puts them in before anything else loads', () => {
+  it('SET-17: the page puts them in before anything else loads', () => {
     // the tests run from web/ (the jsdom environment has no file: URL for this module)
     const main = readFileSync(join(process.cwd(), 'src', 'main.tsx'), 'utf8')
     const firstImport = main.split(/\r?\n/).find((line) => line.startsWith('import '))

@@ -1,5 +1,5 @@
 /**
- * SET-14: every player starts with the host's settings of 2026-11-21, and a browser that already had
+ * SET-17: every player starts with the host's settings of 2026-11-21, and a browser that already had
  * its own gets them once. Only settings: decks, logins, card art picks, remembered answers and the
  * language are never touched. "Animation effects" is the one exception and stays off: on a large
  * board, with it on the browser never stops redrawing (about 250% CPU when idle, 4% with it off).

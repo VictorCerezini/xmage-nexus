@@ -187,7 +187,7 @@ def discover_all(providers=None):
             entry = {"id": provider.id, "playerName": provider.label, "reason": str(error)}
             if isinstance(error, paths.SignInError):
                 # The app shows the sign-in command on its own line, to copy, and for a sign-in program
-                # (Claude Code) the desktop app offers a window that runs it (LBY-33).
+                # (Claude Code) the desktop app offers a window that runs it (LBY-36).
                 entry.update(reason=error.message, signIn=error.command)
                 if error.shell:
                     entry["signInShell"] = error.shell

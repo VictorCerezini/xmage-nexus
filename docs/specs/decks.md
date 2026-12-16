@@ -484,7 +484,65 @@ fails.
   from DCK-30 its repair could not be saved either, because its id resolves to nothing in storage.
 - Guard: `src/lobby/JoinTableDialog.test.tsx` · `src/decks/storage.idb.test.ts`
 
-### DCK-32 · Freeform Commander judges a deck by size, singleton and colour identity alone
+### DCK-32 · Every player sees the printing its owner chose
+The printing a player picks for a card (the deck editor's Printing… or the card inspector's Custom
+art) is sent with their deck when it is one the server has: `joinTable`, `joinTournamentTable` and
+`submitDeck` (`web/src/net/commands.ts`) replace each entry's set and number with the player's
+preference for that card name (`applyArtPreferences`, `web/src/cards/artPreferences.ts`). A
+preference is sent only when the printings dialog confirmed it against the server's catalogue
+(`onServer`), because the server loads a deck strictly by set and number and a printing it lacks
+would fail the join; a printing the server does not have stays cosmetic, on the player's own screen.
+Bot seats get their deck unchanged.
+
+In a game, which art each copy shows is CRD-11's rule: another player's copy of a card shows the art
+that player chose, and when they shared none the printing the server sends, never the viewer's own
+preference (`web/src/cards/sharedArt.ts`, read by `cardKey`). This fork's shared art (CRD-6) covers
+what upstream's `web/src/cards/foreignCards.ts` did, so that module is kept but not read by `cardKey`.
+
+- Why: the preference was a name-wide local setting applied to every copy on screen, so a player's
+  chosen art never reached the opponent, and the opponent's copies of a card took the viewer's art
+  (request of 2026-11-20).
+- Guard: `src/cards/artPreferences.test.ts` · `src/cards/foreignCards.test.ts` · `src/decks/CardPrintingsModal.test.tsx`
+
+### DCK-33 · A card picture keeps the corner it was printed with
+Every deck screen that shows a whole card rounds the picture by a share of its own size, the
+`--r-card` token, and clips it: the grid, the focused card, each printing in the printings dialog,
+the floating preview and the sample hand's docked card. It is the same share the board rounds a
+card slot by, held in one token so the two cannot drift apart. The grid's card is ringed over the
+picture instead of bordered, because a border insets the picture and the arc then follows the
+wrapper's edge rather than the card's corner.
+
+The editor's piles and the cards of the sample hand are whole cards too: a pile card is drawn at
+the picture's own 488 x 680 and overlapped by the next one, so the corners it shows are printed
+ones. A place that shows a crop of the art rather than the whole card keeps its own rounding: the
+strip rows, the deck covers and a custom art thumbnail, where no printed corner reaches the edge.
+
+- Why: the pictures carry no transparency and hold white outside the printed corner, so a radius
+  given as a length misses that corner at every size but one and leaves a white wedge. The board
+  had already moved to the share, while the deck screens still rounded by `--r-base`, `--r-sm`,
+  `--r-mid` and `--r-xl` (request of 2026-11-25). The piles were read as crops and left at 4 px,
+  and the sample hand's cards at `--r-md`, so the editor still showed white corners the day after
+  (user, 2026-11-26); a pile card measures 210 x 294 on screen, the picture's own ratio, which is
+  what gives it away.
+- Guard: `src/decks/cardCorners.css.test.ts`
+
+### DCK-34 · The join dialog's importer opens by itself only for a player with no decks
+The quick importer of the join dialog (DCK-31) comes closed and opens on its own only once the
+dialog has read the player's decks and found none, and the player carries no deck into the table.
+The player's own toggle wins from then on: a panel they opened stays open when the decks arrive,
+and one they closed stays closed.
+
+It used to decide on the first render, from `getAllAvailableDecks()`. That list is read
+synchronously from `localStorage` and the bundled precons, which only exist in a dev build, while a
+deck of the gallery lives in IndexedDB and is read a frame later. So in a production build every
+player with a full shelf opened the dialog into the importer and had to close it before they could
+pick a deck and join.
+
+- Why: the player pressed join, got the import form over their decks, and had to cancel the import
+  to join (report of 2026-11-25).
+- Guard: `src/lobby/JoinTableDialog.importPanel.test.tsx`
+
+### DCK-35 · Freeform Commander judges a deck by size, singleton and colour identity alone
 The deck editor offers Freeform Commander as a format of its own. It asks for 100 cards with a
 commander, no two alike, and every card inside the commander's colour identity, the same as Commander,
 but it checks no ban list and no set legality: XMage's `mage.deck.FreeformCommander` allows every set

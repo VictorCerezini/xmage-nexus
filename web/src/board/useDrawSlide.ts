@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { fxMotionAllowed, fxMotionDuration, fxOpacityAllowed, fxOpacityDuration } from './fx'
+import { fxMotionAllowed, fxOpacityAllowed } from './fx'
 import { drawnCardIds, drawOffset, handReturnPile, pileAnchor } from './drawSlide'
 import { tableZoomOf } from './tableView'
+import { ARENA_EASE, fxTimeline } from '../fx/fxEngine'
 
 export type DrawMode = 'slide' | 'fade'
 
@@ -11,8 +12,8 @@ export interface DrawAnchor {
   select: string
 }
 
-const DRAW_SLIDE_MS = 550
-const DRAW_FADE_MS = 150
+const DRAW_SLIDE_S = 0.34
+const DRAW_FADE_S = 0.15
 const NO_DRAWS: ReadonlyMap<string, DrawMode> = new Map()
 
 function drawMode(): DrawMode | null {
@@ -32,6 +33,10 @@ function sameDraws(a: ReadonlyMap<string, DrawMode>, b: ReadonlyMap<string, Draw
   return true
 }
 
+/**
+ * Arena-style card draw: newly drawn cards whip from the library (or return pile)
+ * into their hand slot with a crisp scale & tilt settle via GSAP.
+ */
 export function useDrawSlide(
   scopeRef: RefObject<HTMLElement | null>,
   ids: readonly string[],
@@ -54,17 +59,40 @@ export function useDrawSlide(
 
     if (scope && mode && fresh.length > 0) {
       const libraryRect = anchorElement(scope, { scope: anchorScope, select: anchorSelect })?.getBoundingClientRect()
-      const ms = mode === 'slide' ? fxMotionDuration(DRAW_SLIDE_MS) : fxOpacityDuration(DRAW_FADE_MS)
+      let staggerIndex = 0
       for (const slot of Array.from(scope.querySelectorAll<HTMLElement>('[data-hand-id]'))) {
         const id = slot.dataset.handId ?? ''
         if (!fresh.includes(id)) continue
         const pile = handReturnPile(id)
         const anchorRect = (pile ? anchorElement(scope, { scope: anchorScope, select: pileAnchor(anchorSelect, pile) })?.getBoundingClientRect() : null) ?? libraryRect
         const offset = anchorRect ? drawOffset(anchorRect, slot.getBoundingClientRect()) : { dx: 0, dy: 0 }
-        const zoom = tableZoomOf(slot)
-        slot.style.setProperty('--draw-dx', `${offset.dx / zoom}px`)
-        slot.style.setProperty('--draw-dy', `${offset.dy / zoom}px`)
-        slot.style.setProperty('--draw-ms', `${ms}ms`)
+
+        if (mode === 'fade') {
+          const tl = fxTimeline(undefined, { allowReducedMotion: true })
+          tl?.fromTo(
+            slot,
+            { opacity: 0 },
+            { opacity: 1, duration: DRAW_FADE_S, ease: 'power2.out', clearProps: 'opacity' },
+          )
+        } else {
+          const tl = fxTimeline()
+          tl?.fromTo(
+            slot,
+            // In unzoomed pixels: the slot sits inside the zoomed table (see TableZoom).
+            { x: offset.dx / tableZoomOf(slot), y: offset.dy / tableZoomOf(slot), scale: 0.62, rotation: -8, opacity: 0.35 },
+            {
+              x: 0,
+              y: 0,
+              scale: 1,
+              rotation: 0,
+              opacity: 1,
+              duration: DRAW_SLIDE_S,
+              delay: staggerIndex++ * 0.045,
+              ease: ARENA_EASE.snapOut,
+              clearProps: 'x,y,scale,rotation,opacity',
+            },
+          )
+        }
       }
     }
 

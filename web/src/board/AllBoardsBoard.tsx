@@ -8,8 +8,7 @@ import { useSeatStates, useSwitchedHand, type BoardProps } from './boardShared'
 import { EMPTY_TARGET_ZONES } from './targetZones'
 import DefeatedSeat from './DefeatedSeat'
 import { opponentRevealedCards } from './revealedCards'
-import { allBoardsRows } from './boardLayout'
-import './TwoHeadedBoard.css'
+import { allBoardsRows } from './allBoards'
 import './AllBoardsBoard.css'
 
 /** Every player's board at once, for tables too big for the 2×2 pod: two rows that seat the

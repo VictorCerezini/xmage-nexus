@@ -1,10 +1,24 @@
 import { render, fireEvent } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GameMenu from './GameMenu'
 import { reset } from '../state/store'
-import { setState } from '../state/state'
+import { getState, setState } from '../state/state'
 import { setLanguage } from '../i18n'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
+
+vi.mock('../ui/confirmDialog', () => ({ confirmDialog: vi.fn().mockResolvedValue(true) }))
+
+vi.mock('../net/commands', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../net/commands')>()
+  return {
+    ...mod,
+    sendPlayerAction: vi.fn().mockResolvedValue({ ok: true }),
+    quitMatch: vi.fn().mockResolvedValue({ ok: true }),
+    stopWatching: vi.fn().mockResolvedValue({ ok: true }),
+    leaveChat: vi.fn().mockResolvedValue({ ok: true }),
+    leaveTable: vi.fn().mockResolvedValue({ ok: true }),
+  }
+})
 
 function openMenu(container: HTMLElement) {
   const btn = container.querySelector('[data-testid="game-menu-btn"]')
@@ -62,22 +76,18 @@ describe('GameMenu', () => {
     expect(menu!.querySelector('.rollback-game-btn')).not.toBeNull()
   })
 
-  it('opens the full settings modal on the gameplay section', () => {
+  it('DLG-11: the menu asks for a window and closes, and draws none of them itself', () => {
     const { container } = render(<GameMenu />)
-    const menu = openMenu(container)
-    fireEvent.click(menu!.querySelector('[data-testid="game-menu-settings"]')!)
-    expect(container.querySelector('[data-testid="game-menu"]')).toBeNull()
-    expect(document.body.querySelector('[data-testid="settings-modal"]')).not.toBeNull()
-    expect(document.body.querySelector('[data-testid="settings-phase-stops"]')).not.toBeNull()
-  })
-
-  it('DLG-11: the settings modal opened from the menu is mounted on the body, outside the top bar', () => {
-    const { container } = render(<GameMenu />)
-    const menu = openMenu(container)
-    fireEvent.click(menu!.querySelector('[data-testid="game-menu-settings"]')!)
-    const modal = document.body.querySelector('[data-testid="settings-modal"]')
-    expect(modal).not.toBeNull()
-    expect(container.contains(modal)).toBe(false)
+    for (const [item, modal] of [['settings', 'settings'], ['help', 'help'], ['report', 'report']] as const) {
+      setState({ gameModal: null })
+      const menu = openMenu(container)
+      fireEvent.click(menu!.querySelector(`[data-testid="game-menu-${item}"]`)!)
+      expect(getState().gameModal, item).toBe(modal)
+      expect(container.querySelector('[data-testid="game-menu"]'), 'the menu closes behind it').toBeNull()
+      // The window hangs from the screen, never from the menu: the board swaps under it when the
+      // side panel is switched, and it used to take the open window with it.
+      expect(document.body.querySelector('[data-testid="settings-modal"]')).toBeNull()
+    }
   })
 
   it('CTL-5: the arrows open the menu on its first item, a click leaves the focus where it was, and Escape closes it', () => {
@@ -94,5 +104,53 @@ describe('GameMenu', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(container.querySelector('[data-testid="game-menu"]')).toBeNull()
     expect(document.activeElement).toBe(btn)
+  })
+
+  it('GME-1: leaving a game where every opponent has left does not concede', async () => {
+    const { sendPlayerAction, quitMatch } = await import('../net/commands')
+    setState({
+      phase: 'game',
+      gameId: 'g-alone',
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true }),
+          makePlayer({ playerId: 'p2', name: 'Bob', hasLeft: true }),
+        ],
+      }),
+    })
+
+    const { container } = render(<GameMenu />)
+    const menu = openMenu(container)
+    fireEvent.click(menu!.querySelector('.leave-match-btn')!)
+
+    await vi.waitFor(() => expect(getState().phase).toBe('lobby'))
+    expect(quitMatch).toHaveBeenCalledWith('g-alone')
+    expect(sendPlayerAction).not.toHaveBeenCalledWith('CONCEDE', 'g-alone')
+  })
+
+  it('GME-1: leaving after winning a game of a match that goes on asks before giving the match up', async () => {
+    const { confirmDialog } = await import('../ui/confirmDialog')
+    vi.mocked(confirmDialog).mockClear()
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+    setState({
+      phase: 'game',
+      gameId: 'g-won',
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true }),
+          makePlayer({ playerId: 'p2', name: 'Bob', hasLeft: true }),
+        ],
+      }),
+      sideboardScreen: {
+        deckName: 'Bolt', maindeck: [], sideboard: [], tableId: 't-1', parentTableId: null, timeLeft: 180, limited: false,
+      },
+    })
+
+    const { container } = render(<GameMenu />)
+    const menu = openMenu(container)
+    fireEvent.click(menu!.querySelector('.leave-match-btn')!)
+
+    await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled())
+    expect(getState().phase).toBe('game')
   })
 })

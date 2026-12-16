@@ -5,7 +5,8 @@ import { DEFAULT_PHASE_STOPS, clonePhaseStops, togglePhaseStop } from '../game/p
 import { getState, setState, addLog } from './state'
 import { applyGameplayPreset, handleMessage, maybeAutoPass, reset, setSetting, returnToLobby, enterTableChat, exitTableChat, openStagingTable, leaveStagingTable, enterTournamentChat, exitTournamentChat } from './store'
 import { handleWatchGame } from './events/game'
-import { getTableChatId, getTournamentChatId, joinChat, leaveChat } from '../net/commands'
+import { t } from '../i18n'
+import { getTableChatId, getTournamentChatId, joinChat, leaveChat, leaveTable } from '../net/commands'
 import { loadActiveGame, loadGameplayPreset, loadPhaseStops, loadStackSkipStopsOnNew, saveGameplayPreset } from './persistence'
 
 vi.mock('../net/commands', () => ({
@@ -103,14 +104,16 @@ describe('handleMessage', () => {
   it('SET-11: GAME_INIT pushes the Settings stops to the server and keeps no per-game copy', () => {
     const custom = clonePhaseStops(DEFAULT_PHASE_STOPS)
     custom.opponentTurn.main1 = false
+    setSetting('smartStops', false)
     setSetting('phaseStops', custom)
     const me = makePlayer({ playerId: 'p-me', name: 'Me', controlled: true })
     const game = makeGameView({ players: [me] })
     handleMessage({ type: 'event', method: 'GAME_INIT', messageId: 1, objectId: 'g-stops', data: game })
     expect(getState().settings.phaseStops).toEqual(custom)
     expect('phaseStops' in getState()).toBe(false)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: custom, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, stopOnStackNewObjects: true })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: custom, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, stopOnStackNewObjects: true, appearance: expect.any(String) })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
+    setSetting('smartStops', true)
   })
 
   it('SET-11: a game rejoined without GAME_INIT still runs on the Settings stops', () => {
@@ -131,33 +134,38 @@ describe('handleMessage', () => {
   it('SET-11: changing a stop mid-game saves it in Settings and pushes it to the running game', () => {
     const me = makePlayer({ playerId: 'p-me', name: 'Me', controlled: true })
     handleMessage({ type: 'event', method: 'GAME_INIT', messageId: 1, objectId: 'g-live', data: makeGameView({ players: [me] }) })
+    setSetting('smartStops', false)
+    setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
     vi.mocked(updatePreferences).mockClear()
     const next = togglePhaseStop(getState().settings.phaseStops, 'yourTurn', 'upkeep')
     setSetting('phaseStops', next)
     expect(loadPhaseStops().yourTurn.upkeep).toBe(false)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: next, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, stopOnStackNewObjects: true })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: next, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, stopOnStackNewObjects: true, appearance: expect.any(String) })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
+    setSetting('smartStops', true)
   })
 
   it('SET-11: every push carries the stops and the empty-pool confirmation together', () => {
     // XMage replaces the whole UserData: a push with one of them alone resets the other
     const me = makePlayer({ playerId: 'p-me', name: 'Me', controlled: true })
     handleMessage({ type: 'event', method: 'GAME_INIT', messageId: 1, objectId: 'g-both', data: makeGameView({ players: [me] }) })
+    setSetting('smartStops', false)
     const stops = togglePhaseStop(clonePhaseStops(DEFAULT_PHASE_STOPS), 'opponentTurn', 'draw')
     setSetting('phaseStops', stops)
     vi.mocked(updatePreferences).mockClear()
     setSetting('manaPayment', { ...getState().settings.manaPayment, confirmEmptyPool: false })
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: stops, confirmEmptyManaPool: false, stopOnStackNewObjects: true })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: stops, confirmEmptyManaPool: false, stopOnStackNewObjects: true, appearance: expect.any(String) })
     vi.mocked(updatePreferences).mockClear()
     const more = togglePhaseStop(stops, 'yourTurn', 'endStep')
     setSetting('phaseStops', more)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false, stopOnStackNewObjects: true })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false, stopOnStackNewObjects: true, appearance: expect.any(String) })
     vi.mocked(updatePreferences).mockClear()
     setSetting('stackSkipStopsOnNew', false)
-    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false, stopOnStackNewObjects: false })
+    expect(updatePreferences).toHaveBeenCalledWith({ phases: more, confirmEmptyManaPool: false, stopOnStackNewObjects: false, appearance: expect.any(String) })
     setSetting('stackSkipStopsOnNew', true)
     setSetting('manaPayment', { ...getState().settings.manaPayment, confirmEmptyPool: true })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
+    setSetting('smartStops', true)
   })
 
   it('SET-11: the F10 switch (stop at new stack objects) is on by default, saved, and reaches the running game', () => {
@@ -932,16 +940,18 @@ describe('phaseStops', () => {
     vi.clearAllMocks()
   })
 
-  it('has every default phase stop enabled', () => {
+  it('SET-15: a player who has set nothing stops on no step by hand, and lets smart stops decide', () => {
+    expect(getState().settings.gameplayPreset).toBe('simple')
+    expect(getState().settings.smartStops).toBe(true)
     const stops = getState().settings.phaseStops
     for (const key of ['upkeep', 'draw', 'main1', 'beginCombat', 'endCombat', 'main2', 'endStep']) {
-      expect(stops.yourTurn[key]).toBe(true)
-      expect(stops.opponentTurn[key]).toBe(true)
+      expect(stops.yourTurn[key]).toBe(false)
+      expect(stops.opponentTurn[key]).toBe(false)
     }
   })
 
-  it('default phase stops are independent for your turn and opponent turn', () => {
-    const stops = getState().settings.phaseStops
+  it('phase stops are independent for your turn and opponent turn', () => {
+    const stops = clonePhaseStops(DEFAULT_PHASE_STOPS)
     const toggled = togglePhaseStop(stops, 'opponentTurn', 'main1')
     expect(toggled.opponentTurn.main1).toBe(false)
     expect(toggled.yourTurn.main1).toBe(true)
@@ -1314,6 +1324,30 @@ describe('active game persistence in store', () => {
     expect(getState().game).toBeNull()
   })
 
+  it('GME-2: a game view of the game I left does not reopen it while I am in another table waiting room', () => {
+    setState({
+      phase: 'game',
+      gameId: 'g-old',
+      game: makeGameView({}),
+    })
+
+    returnToLobby()
+    openStagingTable('t-new')
+    expect(getState().phase).toBe('staging')
+
+    handleMessage({
+      type: 'event',
+      method: 'GAME_UPDATE',
+      messageId: 43,
+      objectId: 'g-old',
+      data: makeGameView({ turn: 23 }),
+    })
+
+    expect(getState().phase).toBe('staging')
+    expect(getState().stagingTableId).toBe('t-new')
+    expect(getState().gameId).toBeNull()
+  })
+
   it('GAME_OVER sets gameEnd for spectators so end game notification is visible', () => {
     setState({
       phase: 'game',
@@ -1484,6 +1518,29 @@ describe('table chat (U4-11)', () => {
     expect(leaveChat).toHaveBeenCalledWith('chat-table-9')
     expect(getState().tableChatId).toBeNull()
     expect(getState().phase).toBe('lobby')
+  })
+
+  it('LBY-35: a leave the server refuses keeps the waiting room and says why', async () => {
+    vi.mocked(getTableChatId).mockResolvedValue('chat-table-7')
+    setState({ lobby: { tables: [], users: [], rooms: [] } as never })
+    openStagingTable('table-7')
+    await vi.waitFor(() => expect(getState().tableChatId).toBe('chat-table-7'))
+    vi.mocked(leaveTable).mockResolvedValueOnce({ type: 'result', action: 'leaveTable', ok: false, error: 'Command failed' } as never)
+    await leaveStagingTable()
+    expect(getState().phase).toBe('staging')
+    expect(getState().stagingTableId).toBe('table-7')
+    expect(getState().tableChatId).toBe('chat-table-7')
+    expect(getState().error).toBe(t('errors', 'leave_table_started'))
+    expect(getState().error).not.toBe('Command failed')
+  })
+
+  it('LBY-35: a leave the server accepts returns to the lobby', async () => {
+    setState({ phase: 'staging', stagingTableId: 'table-8', lobby: { tables: [], users: [], rooms: [] } as never })
+    vi.mocked(leaveTable).mockResolvedValueOnce({ type: 'result', action: 'leaveTable', ok: true } as never)
+    await leaveStagingTable()
+    expect(leaveTable).toHaveBeenCalledWith('table-8')
+    expect(getState().phase).toBe('lobby')
+    expect(getState().stagingTableId).toBeNull()
   })
 
   it('CHATMESSAGE from the table chat is accepted in staging, strays are dropped', () => {
@@ -1662,6 +1719,7 @@ describe('applyGameplayPreset', () => {
       phases: expect.objectContaining({ yourTurn: expect.objectContaining({ main1: true }) }),
       confirmEmptyManaPool: false,
       stopOnStackNewObjects: true,
+      appearance: expect.any(String),
     })
     expect(sendPlayerAction).toHaveBeenCalledWith('UNHOLD_PRIORITY', 'g-1')
     expect(loadGameplayPreset()).toBe('simple')

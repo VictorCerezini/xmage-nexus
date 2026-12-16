@@ -251,3 +251,13 @@ describe('KEY-13 the vote dialog can be dragged aside', () => {
     expect([next.style.left, next.style.top]).toEqual(['', ''])
   })
 })
+
+describe('DLG-13: the rewind vote does not take the screen', () => {
+  it('DLG-13: it asks without a backdrop that covers or dims the game behind it', () => {
+    setState({ rollbackVote: vote() })
+    const { container } = render(<RollbackVoteDialog />)
+    const backdrop = container.querySelector('.rollback-vote-backdrop')
+    expect(backdrop, 'the vote carries its own backdrop class, which the stylesheet opens up').not.toBeNull()
+    expect(screen.getByTestId('rollback-vote').getAttribute('aria-modal'), 'it is not a modal').toBeNull()
+  })
+})

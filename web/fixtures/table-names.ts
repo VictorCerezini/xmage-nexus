@@ -58,6 +58,8 @@ export const TABLE = {
   planeswalker: 'planeswalker-test',
   triggerOrder: 'trigger-order-test',
   autoAnswers: 'auto-answers-test',
+  arenaSurveil: 'arena-surveil-test',
+  kodamasReach: 'kodamas-reach-test',
   manaPayment: 'mana-payment-test',
   deckIssues: 'deck-issues-test',
   playerMenu: 'player-menu-test',
@@ -66,4 +68,5 @@ export const TABLE = {
   learn: 'learn-test',
   cardOverlays: 'card-overlays-test',
   llmSeats: 'llm-seats-test',
+  manaTapPaint: 'mana-tap-paint-test',
 } as const

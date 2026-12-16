@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import { CardPrintingsModal, parseScryfallPrints } from './CardPrintingsModal'
 import { setCustomCardArtDataUrl, resetCustomCardArtCache } from '../cards/customCardArt'
+import * as xmageCatalog from './xmageCatalog'
 
 describe('CardPrintingsModal', () => {
   afterEach(() => {
@@ -71,7 +72,7 @@ describe('CardPrintingsModal', () => {
     const dmuCard = screen.getByText('Dominaria United')
     fireEvent.click(dmuCard)
 
-    expect(onSelect).toHaveBeenCalledWith('DMU', '137')
+    expect(onSelect).toHaveBeenCalledWith('DMU', '137', false)
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -100,7 +101,7 @@ describe('CardPrintingsModal', () => {
     // the fetches made are Scryfall's only: nothing asks the server which printings it has
     for (const [url] of vi.mocked(globalThis.fetch).mock.calls) expect(String(url)).toContain('api.scryfall.com')
     fireEvent.click(screen.getByText('Magic 2010'))
-    expect(onSelect).toHaveBeenCalledWith('M10', '146')
+    expect(onSelect).toHaveBeenCalledWith('M10', '146', false)
   })
 
   const tokenPrintsData = {
@@ -132,7 +133,7 @@ describe('CardPrintingsModal', () => {
     expect(searched()).toHaveLength(1)
     expect(searched()[0]).toContain('q=!%22Zombie%22+include:extras&')
     fireEvent.click(screen.getByText('Core Set 2021 Tokens'))
-    expect(onSelect).toHaveBeenCalledWith('TM21', '11')
+    expect(onSelect).toHaveBeenCalledWith('TM21', '11', false)
   })
 
   it('CRD-10: a card is looked up by its whole name, without token printings', async () => {
@@ -175,6 +176,37 @@ describe('CardPrintingsModal', () => {
     })
     expect(container.querySelector('.printings-status-box.error')!.textContent).toContain('500')
     expect(screen.queryByText('No hay cartas que mostrar')).toBeNull()
+  })
+
+  it('DCK-32: flags a pick as on the server only when the server catalogue lists it', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => mockPrintsData,
+    }) as any
+    vi.spyOn(xmageCatalog, 'xmagePrintingsOf').mockResolvedValue([{ setCode: 'M10', cardNumber: '146' }])
+
+    const onSelect = vi.fn()
+    render(
+      <CardPrintingsModal
+        cardName="Lightning Bolt"
+        currentSet="DMU"
+        currentNumber="137"
+        onSelectPrinting={onSelect}
+        onClose={vi.fn()}
+      />
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Magic 2010')).toBeDefined()
+    })
+    // CRD-7: the catalogue marks nothing; it only says whether the pick also goes out with the deck
+    expect(document.querySelector('[data-unavailable]')).toBeNull()
+    await waitFor(() => {
+      fireEvent.click(screen.getByText('Magic 2010'))
+      expect(onSelect).toHaveBeenLastCalledWith('M10', '146', true)
+    })
+    fireEvent.click(screen.getByText('Dominaria United'))
+    expect(onSelect).toHaveBeenLastCalledWith('DMU', '137', false)
   })
 
   it('shows the uploaded custom image and removes it from the custom art section', async () => {

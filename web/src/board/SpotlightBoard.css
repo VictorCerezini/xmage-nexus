@@ -45,17 +45,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  /* BRD-73: no reserve for the dock at the bottom. The panel is on the board's left edge and the
+     dock on its bottom-right corner, so they never meet. */
   padding: var(--sp-1);
-  padding-bottom: calc(var(--dock-clear, 0px) + var(--sp-1));
   min-height: 0;
   box-sizing: border-box;
 }
 
+/* BRD-13: the grip is on the panel's inner edge, which with the panel on the left is its right one. */
 .spotlight-panel-handle {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -6px;
+  right: -6px;
   width: 12px;
   z-index: 5;
   display: flex;
@@ -113,11 +115,29 @@
   gap: var(--sp-1);
 }
 
+/* BRD-6: the gutter stays reserved, because a scrollbar that comes and goes changes the width the
+   copies size from and the panel never settles. What it costs is the width of the bar drawn in it,
+   and `scrollbar-width: thin` spends 10 px of a narrow panel on nothing while the list fits. The
+   bar is drawn at `--panel-scroll-w` instead, so the air at the right of a copy is the bar itself.
+   `scrollbar-width` is left unset on purpose: where it is honoured it overrides this width. */
 .spotlight-panel.has-copy-ratio .spotlight-panel-list {
+  --panel-scroll-w: 4px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
+}
+
+.spotlight-panel.has-copy-ratio .spotlight-panel-list::-webkit-scrollbar {
+  width: var(--panel-scroll-w);
+}
+
+.spotlight-panel.has-copy-ratio .spotlight-panel-list::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: var(--r-2xs);
+}
+
+.spotlight-panel.has-copy-ratio .spotlight-panel-list::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .spotlight-panel.has-copy-ratio .spotlight-copy-item {
@@ -151,7 +171,7 @@
   background: var(--ink-2);
   border: 1px solid var(--line-2);
   border-bottom: 0;
-  border-left: 3px solid var(--seat, var(--line-3));
+  border-left: 1px solid var(--line-2);
   border-radius: var(--r-md, 6px) var(--r-md, 6px) 0 0;
   transition: background 0.15s ease-out;
 }
@@ -161,9 +181,25 @@
   background: var(--ink-3);
 }
 
+/* BRD-74: the head of the seat that is playing carries no gold of its own. It used to tint two of
+   its borders, a duller gold a hair from the frame that now rings the whole cell, which read as two
+   yellows meeting at the corner; the frame and the badge say it. */
 .spotlight-copy-head.is-active {
-  border-top-color: rgb(var(--gold-rgb) / 0.6);
-  border-right-color: rgb(var(--gold-rgb) / 0.6);
+  border-top-color: var(--line-2);
+  border-right-color: var(--line-2);
+}
+
+/* BRD-6: the seat whose board is drawn at full size keeps its place in the panel, marked with the
+   eye instead of a second copy of what is already on screen. Its cell takes that seat's own colour,
+   so the place you are looking at is told apart at a glance from the boards you could switch to. */
+.spotlight-copy-slot.is-main-slot {
+  display: grid;
+  place-items: center;
+  cursor: default;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--seat, var(--line-2)) 65%, transparent);
+  background: color-mix(in srgb, var(--seat, transparent) 8%, var(--ink-1));
+  color: color-mix(in srgb, var(--seat, var(--fg-2)) 85%, transparent);
 }
 
 /* BRD-30: an opponent out of the game keeps its place folded to its head, with no board under it. */
@@ -198,7 +234,10 @@
 }
 
 .spotlight-copy-head-name {
-  flex: 1 1 auto;
+  /* BRD-31: the name ends at the right edge of the head. It does not grow to fill the row, so a
+     name that does not fit is cut at its tail and not at its start. */
+  flex: 0 1 auto;
+  margin-left: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -206,6 +245,39 @@
   font-family: var(--font-display);
   font-size: var(--fs-sm);
   font-weight: 700;
+}
+
+/* MNA-12: the floating mana of a seat in the panel is drawn over its copy, at its own size: the
+   copy is scaled to fit its slot and the pool inside it comes out a few pixels tall. It sits in
+   the corner of the copy, over the seat's own chip, and only while the pool holds something. */
+.spotlight-copy-pool {
+  position: absolute;
+  left: var(--sp-2);
+  bottom: var(--sp-2);
+  z-index: 3;
+  pointer-events: none;
+  padding: var(--sp-0h) var(--sp-1h);
+  border-radius: var(--r-sm);
+  background: rgb(var(--ink-0-rgb, var(--ink-2-rgb)) / 0.72);
+}
+
+.spotlight-copy-pool .mana-inline {
+  background: none;
+  border: 0;
+  padding: 0;
+  /* The count belongs to the symbol on its left: less air inside a pair than between pairs. */
+  gap: var(--sp-0h) var(--sp-2);
+  flex-wrap: nowrap;
+}
+
+.spotlight-copy-pool .mana-inline-pip {
+  gap: var(--sp-0h);
+}
+
+/* The same pool inside the scaled copy is a few pixels tall; the head is where it is read. */
+.spotlight-copy-slot .resource-bar-pool,
+.spotlight-copy-slot .arena-own-pool {
+  display: none;
 }
 
 .spotlight-copy-head-life {
@@ -256,7 +328,7 @@
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .spotlight-copy-slot.target-zone::after {
@@ -290,4 +362,21 @@
   100% {
     opacity: 0;
   }
+}
+
+/* BRD-74: in the panel the frame belongs to the whole cell, head included, so the seat that is
+   playing is ringed as one piece. A copy is a third of the size of the board in the main area, so
+   its line is drawn wider: at the main area's width it reads as a thread. */
+.spotlight-copy-item {
+  position: relative;
+}
+
+.spotlight-copy-item > .turn-sweep {
+  --sweep-w: 3px;
+  --sweep-r: var(--r-md, 10px);
+}
+
+/* The seat inside a copy leaves the frame to the cell around it. */
+.spotlight-copy-slot .turn-sweep {
+  display: none;
 }

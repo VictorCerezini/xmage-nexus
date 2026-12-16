@@ -9,7 +9,7 @@ import Button from '../ui/Button'
 import { useTranslation } from '../i18n'
 import { withdrawUndoRequest } from '../state/actions'
 import { undoBoardPriority } from '../state/undoPreview'
-import { StepName } from './PhaseBar'
+import { StepName } from './PhaseName'
 import { clampDragPos } from '../ui/useDraggablePos'
 import './RollbackVoteDialog.css'
 
@@ -236,7 +236,8 @@ export default function RollbackVoteDialog() {
       labelledBy="rollback-vote-title"
       titleId="rollback-vote-title"
       testId="rollback-vote"
-      legacyBackdropClass={undoBoard ? 'feedback-backdrop rollback-vote-backdrop--preview' : 'feedback-backdrop'}
+      nonBlocking
+      legacyBackdropClass={`feedback-backdrop rollback-vote-backdrop${undoBoard ? ' rollback-vote-backdrop--preview' : ''}`}
       legacyPanelClass={`feedback-dialog rollback-vote-dialog chrome-surface${moveAside.moving ? ' is-moving' : ''}`}
       kickerIcon="undo"
       kickerLabel={t('dialogs', `${prefix}_kicker`)}

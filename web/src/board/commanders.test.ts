@@ -3,6 +3,7 @@ import {
   commanderDamageDealt,
   commanderPlaysCount,
   commanderTax,
+  costWithCommanderTax,
   commandersOf,
   forgetCommanderDamage,
   hasCommanders,
@@ -521,5 +522,18 @@ describe('double-faced commander back in the command zone (Bruce Banner // The I
     read(onField([commanderInfoRule(1), commanderDamageRule(8, 'Bob')]))
     forgetCommanderDamage()
     expect(read(inCommandZone())).toEqual({ id: 'cz-1', dmg: 0, casts: 0 })
+  })
+})
+
+describe('BRD-34: the tax inside the cost', () => {
+  it('BRD-34: the tax adds to the generic pip, or becomes one when the cost has none', () => {
+    expect(costWithCommanderTax(['2', 'R', 'R'], 2)).toEqual(['4', 'R', 'R'])
+    expect(costWithCommanderTax(['G', 'W', 'U', 'B'], 2)).toEqual(['2', 'G', 'W', 'U', 'B'])
+    expect(costWithCommanderTax(['G', 'W', 'U', 'B'], 6)).toEqual(['6', 'G', 'W', 'U', 'B'])
+  })
+
+  it('BRD-34: a generic pip for the tax goes after {X}, and no tax leaves the cost alone', () => {
+    expect(costWithCommanderTax(['X', 'B', 'B'], 4)).toEqual(['X', '4', 'B', 'B'])
+    expect(costWithCommanderTax(['2', 'R'], 0)).toEqual(['2', 'R'])
   })
 })

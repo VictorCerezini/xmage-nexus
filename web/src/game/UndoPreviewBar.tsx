@@ -3,7 +3,7 @@ import Button from '../ui/Button'
 import Icon from '../ui/Icon'
 import { useTranslation } from '../i18n'
 import { useStore } from '../state/store'
-import { StepName } from './PhaseBar'
+import { StepName } from './PhaseName'
 import { confirmUndoPreview, endUndoPreview, undoBoardPriority, undoBrowseBack, undoBrowseForward, undoHeldByOther } from '../state/undoPreview'
 import './UndoPreviewBar.css'
 

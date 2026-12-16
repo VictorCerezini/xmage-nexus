@@ -58,7 +58,7 @@ def missing_cli(cli, flag, sign_in=None):
 
 class SignInError(RuntimeError):
     """A provider needs a sign-in on this computer. The command is kept apart, so the app can offer it to copy;
-    `program`, when set, is the sign-in program the desktop app can open a window for (Claude Code, LBY-33)."""
+    `program`, when set, is the sign-in program the desktop app can open a window for (Claude Code, LBY-36)."""
 
     def __init__(self, message, command, shell=None, program=None):
         self.message, self.command, self.shell, self.program = message, command, shell, program

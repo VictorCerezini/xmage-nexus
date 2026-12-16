@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { CardView, GameView, PlayerView } from '../net/types'
-import { startCardFlight, noteFlightEvent, CAST_FLIGHT_MS, ENTER_FLIGHT_MS, ENTER_LAND_AT, type FlightTrail, type FlightVariant } from './flightManager'
-import { dropStackHolds, enqueueStackResolve } from './stackHold'
+import { startCardFlight, clearFlights, noteFlightEvent, CAST_FLIGHT_MS, ENTER_FLIGHT_MS, ENTER_LAND_AT, type FlightTrail, type FlightVariant } from './flightManager'
+import { dropStackHolds, enqueueStackResolve, forgetStackHold } from './stackHold'
 import { clearHeldHits, releaseHeldHit } from './damageHold'
-import { getPreviousCardPosition, getPreviousCardSize, clearCardPositionRegistry, type CardSourceSize } from './cardPositionRegistry'
+import { blindCardPositions, getPreviousCardPosition, getPreviousCardSize, clearCardPositionRegistry, type CardSourceSize } from './cardPositionRegistry'
 import { announceBanner, spawnFloater } from './feedbackFx'
 import { t } from '../i18n'
 import { isAbilityCard } from '../cards/cardImages'
@@ -26,11 +26,42 @@ import { boardWipeDelay, clearBoardWipe, primeBoardWipe, wipeBoardRect } from '.
 import { CONTROL_FLIGHT_MS, clearControlChanges, controlChanges, controlTintOf, primeControlChanges, type ControlChange } from './controlFx'
 import { COMMAND_FLIGHT_MS, castFromCommand, clearCommandReturns, commandReturnSource, commanderReturns, primeCommandReturns, type CommandReturn } from './commandFx'
 import { commandZoneCommanders } from './commanders'
-import { castCard, departureIds, forgetResolved, primeStackEntries, resolvedOntoBattlefield, stackDepartures, stackSpellSource, type StackDeparture } from './stackLinks'
+import { castCard, clearStackArrivals, departureIds, forgetResolved, primeStackArrivals, primeStackEntries, resolvedOntoBattlefield, stackDepartures, stackSpellSource, type StackDeparture } from './stackLinks'
 import { ANIMATE_FLIGHT_MS, SETTLE_FLIGHT_MS, animateColor, clearCreatureShifts, creatureShifts, primeCreatureShifts, type CreatureShift } from './creatureShiftFx'
 import { commandArrivals } from './commandObjectsFx'
 import { handReveals, spawnHandReveal } from './handRevealFx'
 import { flySpentMana, manaSpends } from './manaSpentFx'
+import { ARENA_EASE, fxTimeline, resetFxContext } from '../fx/fxEngine'
+import { vfx } from '../fx/vfxEngine'
+import { manaToVfxColor } from '../fx/vfxPalette'
+
+/** How long the card positions of the view being left behind stay invisible (two frames and some). */
+const FORGET_BLIND_MS = 160
+
+let forgetPrevious = false
+
+/**
+ * FX-15: the view coming next belongs to a different game than the one on screen, although the
+ * store's game id says otherwise (the state gallery hands the screen one fixture after another,
+ * and two fixtures share the ids of the cards they are built from). Nothing about the two may be
+ * diffed, so this forgets the one on screen: every animation in the air is dropped, the card
+ * positions go blind for a moment, and the next view is recorded without animating anything.
+ */
+export function forgetPreviousView(): void {
+  forgetPrevious = true
+  cancelPendingTransitions()
+  clearPendingSlams()
+  clearCombatSnapshots()
+  clearBoardWipe()
+  clearControlChanges()
+  clearCommandReturns()
+  clearCreatureShifts()
+  clearStackArrivals()
+  forgetStackHold()
+  clearFlights()
+  resetFxContext()
+  blindCardPositions(FORGET_BLIND_MS)
+}
 
 const pendingSlams = new Map<string, CardView>()
 const DAMAGE_TEXT = /\bdamage\b/i
@@ -82,9 +113,13 @@ function getRect(selector: string): DOMRect | null {
   return rectOf(document.querySelector(selector))
 }
 
-const STACK_SELECTOR = '.stack-zone, .stack-deck, .stack-list'
-const GRAVE_PILE = ':is(.graveyard-stack, .graveyard-chip)'
-const EXILE_PILE = ':is(.exile-stack, .exile-chip)'
+const STACK_SELECTOR = '.stack-zone'
+/* Every layout's spelling of each pile: the table draws a stack or a chip, the Arena strip draws
+   a pile card (`ResourceBar`). A flight whose destination only knows one of them has no landing
+   place in the other, and the card it is carrying simply vanishes in mid-air. */
+const GRAVE_PILE = ':is(.graveyard-stack, .graveyard-chip, .pile-card--graveyard)'
+const EXILE_PILE = ':is(.exile-stack, .exile-chip, .pile-card--exile)'
+const LIBRARY_PILE = ':is(.library-stack, .library-chip, .pile-card--library)'
 const PILE_CARD: CardSourceSize = { w: 44, h: 62 }
 
 /** A card leaving a pile chip (the new table's wide counters) starts as a small upright card, not as a card turned on its side. */
@@ -132,7 +167,7 @@ function scheduleAfterLayout(fn: () => void): void {
   }
 }
 
-const STACK_EXIT_MS = 380
+const STACK_EXIT_MS = 360
 const REATTACH_FLIGHT_MS = 520
 
 function attachmentHosts(game: GameView): Map<string, { hostId: string | null; card: CardView }> {
@@ -179,7 +214,7 @@ function playStackSpellExit(spellId: string, spell: CardView, prevRect: DOMRect,
   if (destSelectors.length > 0) {
     flyAfterLayout(spellId, spell, prevRect, destSelectors, fallbackRect, STACK_EXIT_MS, prevSize)
   } else {
-    startCardFlight(spell, prevRect, prevRect, 340, undefined, { static: true, sourceSize: prevSize })
+    startCardFlight(spell, prevRect, prevRect, STACK_EXIT_MS, undefined, { static: true, sourceSize: prevSize })
   }
 }
 
@@ -919,28 +954,90 @@ export function copiedSpellId(spellId: string, spell: CardView, prevGame: GameVi
 function playMulligan(prevHand: Record<string, CardView>, nextHand: Record<string, CardView>, libRect: DOMRect, handRect: DOMRect, pSel: string): void {
   const returned = Object.keys(prevHand).filter((id) => !(id in nextHand)).slice(0, MULLIGAN_MAX_CARDS)
   const dealt = Object.keys(nextHand).filter((id) => !(id in prevHand)).slice(0, MULLIGAN_MAX_CARDS)
+  const fanRect = getRect('.mulligan-fan')
+  const activeHandRect = fanRect ?? handRect
+  const sampleCard = document.querySelector<HTMLElement>('.mulligan-fan .card-slot')
+  const sampleRect = sampleCard ? rectOf(sampleCard) : null
+  const cardW = sampleRect?.width ?? 92
+  const cardH = sampleRect?.height ?? 128
+
   returned.forEach((id, i) => {
-    const from = getPreviousCardPosition(id)
-    if (!from) return
-    const card = { ...prevHand[id], faceDown: true }
-    setTimeout(() => startCardFlight(card, from, libRect, MULLIGAN_RETURN_MS, undefined, { sourceSize: getPreviousCardSize(id) }), i * MULLIGAN_STAGGER_MS)
+    const fallbackLeft = activeHandRect.left + ((i + 1) / (returned.length + 1)) * activeHandRect.width - cardW / 2
+    const fallbackTop = activeHandRect.top + activeHandRect.height / 2 - cardH / 2
+    const fallbackRect = {
+      left: fallbackLeft,
+      top: fallbackTop,
+      width: cardW,
+      height: cardH,
+      right: fallbackLeft + cardW,
+      bottom: fallbackTop + cardH,
+      x: fallbackLeft,
+      y: fallbackTop,
+      toJSON: () => {},
+    } as DOMRect
+    const from =
+      getRect(`.mulligan-fan [data-card-id="${id}"]`) ??
+      (fanRect ? fallbackRect : (getPreviousCardPosition(id) ?? getRect(`[data-card-id="${id}"]`) ?? fallbackRect))
+    const card = prevHand[id]
+    setTimeout(() => startCardFlight(card, from, libRect, MULLIGAN_RETURN_MS, undefined, {
+      sourceSize: fanRect ? { w: cardW, h: cardH } : getPreviousCardSize(id),
+      conceal: true,
+    }), i * MULLIGAN_STAGGER_MS)
   })
-  const dealFrom = returned.length > 0 ? MULLIGAN_RETURN_MS * 0.6 : 0
-  dealt.forEach((id, i) => {
-    setTimeout(() => {
-      flyAfterLayout(id, nextHand[id], libRect, [
-        `[data-card-id="${id}"]`,
-        '.hand-bar .hand-card-slot:last-child',
-        `${pSel} .hand-zone .hand-card-slot:last-child`,
-      ], handRect, MULLIGAN_DEAL_MS)
-    }, dealFrom + i * MULLIGAN_STAGGER_MS)
+  const dealFromMs = returned.length > 0 ? MULLIGAN_RETURN_MS * 0.72 + returned.length * MULLIGAN_STAGGER_MS * 0.45 : 0
+  if (dealt.length === 0) return
+
+  // Hold the newly rendered hand slots hidden while the old hand returns, then deal each
+  // real slot directly from the library into its exact place (prioritizing .mulligan-fan when open).
+  scheduleAfterLayout(() => {
+    const tl = fxTimeline()
+    const libCx = libRect.left + libRect.width / 2
+    const libCy = libRect.top + libRect.height / 2
+    let order = 0
+    for (const id of dealt) {
+      const slot =
+        document.querySelector<HTMLElement>(`.mulligan-fan [data-card-id="${id}"]`) ??
+        document.querySelector<HTMLElement>(`[data-card-id="${id}"]`)
+      const r = slot?.getBoundingClientRect()
+      if (slot && r && r.width > 0 && r.height > 0 && tl) {
+        const dx = libCx - (r.left + r.width / 2)
+        const dy = libCy - (r.top + r.height / 2)
+        const at = (dealFromMs + order++ * MULLIGAN_STAGGER_MS) / 1000
+        tl.set(slot, { opacity: 0, animation: 'none', transition: 'none' }, 0)
+          .fromTo(
+            slot,
+            { x: dx, y: dy, scale: 0.45, rotation: -10, opacity: 0 },
+            {
+              x: 0,
+              y: 0,
+              scale: 1,
+              rotation: 0,
+              opacity: 1,
+              duration: MULLIGAN_DEAL_MS / 1000,
+              ease: ARENA_EASE.snapOut,
+              clearProps: 'x,y,scale,rotation,opacity,animation,transition',
+            },
+            at,
+          )
+      } else {
+        const delay = dealFromMs + order++ * MULLIGAN_STAGGER_MS
+        setTimeout(() => {
+          flyAfterLayout(id, nextHand[id], libRect, [
+            `.mulligan-fan [data-card-id="${id}"]`,
+            `[data-card-id="${id}"]`,
+            '.hand-bar .hand-card-slot:last-child',
+            `${pSel} .hand-zone .hand-card-slot:last-child`,
+          ], activeHandRect, MULLIGAN_DEAL_MS, pileSize(libRect), undefined, undefined, undefined, true)
+        }, delay)
+      }
+    }
   })
 }
 
-/** Measured in the same frame as the update: a pod seat is just starting to fold into its strip, so the crack covers the whole seat. */
+/** Measured in the same frame as the update: a seat is just starting to fold into its strip, so the crack covers the whole seat. */
 function eliminateSeat(playerId: string): void {
   const els = [...document.querySelectorAll(`.board-zone[data-player-id="${playerId}"], .defeated-seat[data-seat-id="${playerId}"]`)]
-  const cells = els.map((el) => el.closest('.pod-cell, .arena-opp-cell') ?? el)
+  const cells = els.map((el) => el.closest('.arena-opp-cell') ?? el)
   const rect = cells.map(rectOf).find((r): r is DOMRect => !!r) ?? getRect(`.player-info-bar[data-player-id="${playerId}"]`)
   if (consumeConceded(playerId)) {
     for (const el of els) replayClass(el, 'fx-conceded', fxMotionDuration(1200) + 40)
@@ -996,10 +1093,15 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
   if (nextGame.turn > 0 && nextGame.phase != null && (nextGame.turn !== prevGame.turn || prevGame.phase == null)) {
     const active = nextGame.players?.find((p) => p.isActive)
     const playerName = active?.name ?? nextGame.activePlayerName ?? ''
-    later(bannerDelayMs, () => announceBanner(t('game', 'turn_banner_player', { turn: nextGame.turn, player: playerName })))
+    // FX-10: the banner names whose turn it is, and speaks to the player when the turn is theirs.
+    // A spectator controls nobody, so every turn reads as somebody else's, which is what it is.
+    const mine = active?.controlled === true
+    later(bannerDelayMs, () => (mine
+      ? announceBanner(t('game', 'turn_banner_mine'), undefined, { own: true })
+      : announceBanner(playerName, t('game', 'turn_banner_of'))))
   }
 
-  const stackEl = document.querySelector('.stack-zone, .stack-deck, .stack-list, [data-testid="drawer-tab-stack"]') as HTMLElement | null
+  const stackEl = document.querySelector('.stack-zone') as HTMLElement | null
   const stackRect = stackEl ? stackEl.getBoundingClientRect() : null
 
   // 1. Detect New Spells on the Stack (Hand/Battlefield -> Stack)
@@ -1040,8 +1142,7 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
           spawnImpact('copy', fromRect)
           flyAfterLayout(spellId, spell, fromRect, [
             `[data-card-id="${spellId}"] .stack-thumb`,
-            `[data-card-id="${spellId}"] .stack-tl-card`,
-            `[data-card-id="${spellId}"]`,
+              `[data-card-id="${spellId}"]`,
           ], stackRect, COPY_FLIGHT_MS, originalSource?.size ?? null, 'copy')
         }
         continue
@@ -1098,7 +1199,6 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
         forgetResolved(spellId)
         flyAfterLayout(spellId, spell, sourceRect, [
           `[data-card-id="${spellId}"] .stack-thumb`,
-          `[data-card-id="${spellId}"] .stack-tl-card`,
           `[data-card-id="${spellId}"]`,
         ], stackRect, lift ? CAST_FLIGHT_MS : 380, sourceSize, weight > 0 ? 'heavy' : undefined, isAbilityCard(spell) ? undefined : 'gold', lift, undefined, undefined, () => resolvedOntoBattlefield(spellId))
       } else if (!sourceRect) {
@@ -1120,7 +1220,7 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
     const pSel = getPlayerSelector(nextP.playerId, nextP.name)
     if (!pSel) continue
 
-    const libRect = getRect(`${pSel} :is(.library-stack, .library-chip)`)
+    const libRect = getRect(`${pSel} ${LIBRARY_PILE}`)
     const graveRect = getRect(`${pSel} ${GRAVE_PILE}`)
     const exileRect = getRect(`${pSel} ${EXILE_PILE}`)
 
@@ -1130,7 +1230,7 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
     // La mano del jugador controlado vive en la barra dedicada (fuera de la zona)
     const handRect = isControlled
       ? (getRect('.hand-bar') ?? getRect(`${pSel} .hand-zone`))
-      : getRect(`${pSel} .hand-zone`)
+      : (getRect(`${pSel} .hand-back-fan`) ?? getRect(`${pSel} .hand-back-stack`) ?? getRect(`${pSel} .hand-zone`))
     if (isControlled) {
       const prevHand = prevGame.myHand ?? {}
       const nextHand = nextGame.myHand ?? {}
@@ -1204,7 +1304,7 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
 
     // P) Put on the library (Brainstorm, Chaos Warp, a tuck): each card flies to the library pile and
     //    turns face down on the way; an opponent's hand cards leave it already face down.
-    const libSel = `${pSel} :is(.library-stack, .library-chip)`
+    const libSel = `${pSel} ${LIBRARY_PILE}`
     const tucks = libraryTucks(prevP, nextP, prevGame, nextGame)
     const tuckedPermanents = new Set(tucks.permanents)
     if (fxMotionAllowed()) {
@@ -1234,9 +1334,11 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
       graveArrivals.slice(0, 3).forEach((id, i) => {
         if (id in (prevP.battlefield ?? {}) || id in prevStack || fellFromStack.has(id)) return
         const arrived = (nextGraveIds as Record<string, CardView>)[id]
+        const fromHand = isControlled ? id in (prevGame.myHand ?? {}) : handShrank
+        // Capture pre-commit position synchronously before the graveyard top card mounts and overwrites it.
+        const registered = fromHand ? getPreviousCardPosition(id) : null
+        const registeredSize = registered ? getPreviousCardSize(id) : null
         setTimeout(() => {
-          const registered = getPreviousCardPosition(id)
-          const fromHand = isControlled ? id in (prevGame.myHand ?? {}) : handShrank
           const originRect =
             registered ??
             (fromHand ? (getRect(`[data-card-id="${id}"]`) ?? handRect ?? libRect) : (libRect ?? handRect))
@@ -1244,10 +1346,23 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
             noteFlightEvent({ kind: 'skip', reason: 'no-source', cardId: id, detail: 'discard' })
             return
           }
-          flyAfterLayout(id, arrived, originRect, [
-            `${pSel} :is(.graveyard-stack, .graveyard-chip) [data-card-id="${id}"]`,
-            `${pSel} :is(.graveyard-stack, .graveyard-chip)`,
-          ], graveRect, 350, registered ? getPreviousCardSize(id) : null)
+          const isMill = !fromHand && originRect === libRect
+          flyAfterLayout(
+            id,
+            arrived,
+            originRect,
+            [
+              `${pSel} ${GRAVE_PILE} [data-card-id="${id}"]`,
+              `${pSel} ${GRAVE_PILE}`,
+            ],
+            graveRect,
+            isMill ? 460 : 350,
+            registeredSize ?? pileSize(originRect),
+            undefined,
+            undefined,
+            undefined,
+            isMill,
+          )
         }, i * 70)
       })
     }
@@ -1307,11 +1422,11 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
           originRect = handRect
         }
 
-        if ((perm as { isToken?: boolean }).isToken && !wasInStack) {
+        const createdToken = (perm as { isToken?: boolean }).isToken === true && !wasInStack
+        if (createdToken) {
+          originRect = null
           scheduleAfterLayout(() => spawnImpact('token-pop', getRect(`[data-card-id="${permId}"]`)))
-        }
-
-        if (originRect) {
+        } else if (originRect) {
           const enteringLand = !wasInStack && (perm.cardTypes ?? []).some((t) => String(t).toUpperCase() === 'LAND')
           flyAfterLayout(permId, perm, originRect, [
             `[data-card-id="${permId}"]`,
@@ -1352,11 +1467,14 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
         afterLanding(permId, deathDelay(permId), () => {
           spawnImpact('bounce', fromRect)
           flyAfterLayout(permId, perm, fromRect, [
+            `${pSel} .hand-back-fan-card:last-child`,
+            `${pSel} .hand-back-fan`,
+            `${pSel} .hand-back-stack`,
             `${pSel} .hand-zone .hand-card-slot:last-child`,
             `${pSel} .hand-zone`,
             `.player-info-bar[data-player-id="${nextP.playerId}"] .pp-hand-badge`,
             `.player-info-bar[data-player-id="${nextP.playerId}"]`,
-          ], handRect ?? getRect(`.player-info-bar[data-player-id="${nextP.playerId}"]`), BOUNCE_FLIGHT_MS, prevSize)
+          ], handRect ?? getRect(`.player-info-bar[data-player-id="${nextP.playerId}"]`), BOUNCE_FLIGHT_MS, prevSize, undefined, undefined, undefined, false, true)
         })
         continue
       }
@@ -1492,7 +1610,8 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
           }
           return
         }
-        const rect = deepest.getBoundingClientRect()
+        const lifeAnchor = deepest.querySelector<HTMLElement>('.life-value') ?? deepest.querySelector<HTMLElement>('.life-counter') ?? deepest
+        const rect = lifeAnchor.getBoundingClientRect()
         spawnFloater(`life:${nextP.playerId}`, rect, `+${nextLife - prevLife}`, 'good')
         spawnImpact('heal', rect)
         replayClass(deepest, 'gained-life', fxMotionDuration(900) + 40)
@@ -1563,14 +1682,53 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
     const fizzled = !countered.has(spellId) && consumeFizzled(spellId)
     enqueueStackResolve(spellId, (done) => {
       const exit = () => {
+        const shown = [...document.querySelectorAll<HTMLElement>(`[data-card-id="${spellId}"]`)].find((el) => el.closest(STACK_SELECTOR))
+        const hasZoneDest = Boolean(departure && departure.zone !== 'battlefield')
         if (prevRect && mergeHost) {
           const source = stackSpellSource(spellId)
+          if (shown) shown.style.visibility = 'hidden'
           mergeIntoHost(spellId, spell, source?.rect ?? prevRect, source?.size ?? prevSize, mergeHost)
+          later(STACK_EXIT_MS, done)
+        } else if (prevRect && !entersBattlefield && hasZoneDest) {
+          const source = stackSpellSource(spellId)
+          if (shown) shown.style.visibility = 'hidden'
+          playStackSpellExit(spellId, spell, source?.rect ?? prevRect, source?.size ?? prevSize, nextPlayers, departure)
+          later(STACK_EXIT_MS, done)
+        } else if (prevRect && !entersBattlefield && shown) {
+          // Dissolve the actual stack card directly in place (no clone, no black-box flash).
+          const rect = shown.getBoundingClientRect()
+          if (rect.width > 0 && rect.height > 0) {
+            vfx.sparkBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, manaToVfxColor(colors[0], 'gold'), {
+              count: 14,
+              speed: 140,
+              size: 3.4,
+              life: 0.4,
+              gravity: -40,
+            })
+          }
+          const tl = fxTimeline()
+          tl?.set(shown, { transition: 'none' })
+            .fromTo(
+              shown,
+              { x: 0, y: 0, scale: 1, opacity: 1, filter: 'blur(0px) brightness(1)' },
+              {
+                x: -64,
+                y: -16,
+                scale: 1.07,
+                opacity: 0,
+                filter: 'blur(6px) brightness(1.45)',
+                duration: STACK_EXIT_MS / 1000,
+                ease: 'power2.out',
+              },
+            )
+          later(STACK_EXIT_MS, done)
         } else if (prevRect && !entersBattlefield) {
           const source = stackSpellSource(spellId)
           playStackSpellExit(spellId, spell, source?.rect ?? prevRect, source?.size ?? prevSize, nextPlayers, departure)
+          later(STACK_EXIT_MS, done)
+        } else {
+          done()
         }
-        later(STACK_EXIT_MS, done)
       }
       if (!prevRect) {
         noteFlightEvent({ kind: 'skip', reason: 'no-source', cardId: spellId, detail: 'stack-resolve' })
@@ -1580,20 +1738,28 @@ export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameVi
       }
       if (countered.has(spellId)) {
         for (const targetId of targetIds) landed(targetId)
-        const shown = [...document.querySelectorAll(`[data-card-id="${spellId}"]`)].find((el) => el.closest(STACK_SELECTOR))
+        const shown = [...document.querySelectorAll<HTMLElement>(`[data-card-id="${spellId}"]`)].find((el) => el.closest(STACK_SELECTOR))
         const ms = fxMotionDuration(COUNTERED_MS)
         if (shown) replayClass(shown, 'fx-countered-shake', ms + 200)
         spawnImpact('countered', stackSpellSource(spellId)?.rect ?? prevRect)
         soundManager.play('destroy', 'game')
-        later(ms, exit)
+        const hasZoneDest = Boolean(departure && departure.zone !== 'battlefield')
+        later(ms, () => {
+          if (hasZoneDest) exit()
+          else done()
+        })
         return
       }
       if (fizzled) {
         for (const targetId of targetIds) landed(targetId)
-        const shown = [...document.querySelectorAll(`[data-card-id="${spellId}"]`)].find((el) => el.closest(STACK_SELECTOR))
+        const shown = [...document.querySelectorAll<HTMLElement>(`[data-card-id="${spellId}"]`)].find((el) => el.closest(STACK_SELECTOR))
         const ms = fxMotionDuration(FIZZLE_MS)
         if (shown) replayClass(shown, 'fx-fizzle', ms + 200)
-        later(ms, exit)
+        const hasZoneDest = Boolean(departure && departure.zone !== 'battlefield')
+        later(ms, () => {
+          if (hasZoneDest) exit()
+          else done()
+        })
         return
       }
       if (targetIds.length === 0) {
@@ -1664,12 +1830,14 @@ export function useGameTransitions(game: GameView | null, gameId: string | null,
   const epoch = jump?.epoch ?? 0
   useMemo(() => {
     if (isBoardJump(prevJumpRef.current, lookingBack, epoch)) return
+    if (forgetPrevious) return
     primeCombatHolds(prevGameRef.current, game)
     primeHandReturns(myHandReturns(prevGameRef.current, game))
     primeBoardWipe(prevGameRef.current, game)
     primeControlChanges(prevGameRef.current, game)
     primeCommandReturns(prevGameRef.current, game)
     primeStackEntries(prevGameRef.current, game)
+    primeStackArrivals(prevGameRef.current, game)
     primeCreatureShifts(prevGameRef.current, game)
   }, [game, lookingBack, epoch])
 
@@ -1700,7 +1868,8 @@ export function useGameTransitions(game: GameView | null, gameId: string | null,
     const coinMs = observeCoinFlip(game, gameId)
     if (prevGame) {
       const prevId = prevGameIdRef.current
-      if (gameId && prevId && gameId !== prevId) {
+      if (forgetPrevious || (gameId && prevId && gameId !== prevId)) {
+        forgetPrevious = false
         cancelPendingTransitions()
         clearCardPositionRegistry()
         clearPendingSlams()

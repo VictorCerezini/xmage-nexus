@@ -143,7 +143,7 @@ export interface LlmUnavailable {
   signIn?: string
   /** Where to run `signIn` (`PowerShell`); absent when any shell works. */
   signInShell?: string
-  /** A sign-in program rather than a key (Claude Code, LBY-33): `signIn` signs it in with the subscription, and
+  /** A sign-in program rather than a key (Claude Code, LBY-36): `signIn` signs it in with the subscription, and
    *  the desktop app can open a window that runs it (`open_claude_sign_in`). */
   signInProgram?: string
 }
@@ -335,7 +335,6 @@ export const EVENT_METHODS = {
   gameChooseNumber: 'GAME_CHOOSE_NUMBER',
   gameChooseString: 'GAME_CHOOSE_STRING',
   gameChooseBetween: 'GAME_CHOOSE_BETWEEN',
-  gameChooseCardsOrder: 'GAME_CHOOSE_CARDS_ORDER',
   gameEnd: 'GAME_END',
   gameOver: 'GAME_OVER',
   endGameInfo: 'END_GAME_INFO',

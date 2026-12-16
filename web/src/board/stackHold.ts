@@ -1,8 +1,13 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
+import { isStackReplacement } from './stackLinks'
 import type { CardView } from '../net/types'
 
 /** Pause between one spell leaving the stack and the next one starting to resolve. */
 const RESOLVE_BEAT_MS = 120
+/** Longest a resolution may take before the hold is released without waiting for its animation. */
+const RESOLVE_WATCHDOG_MS = 2500
+/** More departures than this in one go (a reconnect, a hidden tab) are not replayed one by one. */
+const MAX_RESOLVE_QUEUE = 6
 
 type Stack = Record<string, CardView>
 type ResolveRun = (done: () => void) => void
@@ -17,6 +22,7 @@ let shownIds: string[] = []
 let shown: Stack = EMPTY
 let busy = false
 let generation = 0
+let forgotten = false
 
 function notify() {
   listeners.forEach((fn) => fn())
@@ -54,9 +60,22 @@ function refreshShown() {
  * Called while rendering a new view: every spell that left the stack stays on display
  * until its own resolution has played (see `enqueueStackResolve`).
  */
+/**
+ * FX-7: an object that leaves the stack is held until its resolution has been played, which is
+ * what makes spells leave one at a time. That reading only holds while the stack is being
+ * resolved; a stack that was replaced wholesale (`isStackReplacement`) resolved nothing, so
+ * holding its objects would play a resolution for each of them.
+ */
 function syncStackHold(prev: Stack, next: Stack) {
-  for (const id of Object.keys(prev)) {
-    if (!(id in next)) held.set(id, prev[id])
+  if (isStackReplacement(prev, next)) {
+    generation++
+    held.clear()
+    queue.length = 0
+    busy = false
+  } else {
+    for (const id of Object.keys(prev)) {
+      if (!(id in next)) held.set(id, prev[id])
+    }
   }
   for (const id of Object.keys(next)) held.delete(id)
   current = next
@@ -84,11 +103,19 @@ function pump(gen: number) {
     return
   }
   busy = true
-  task.run(() => {
+  let finished = false
+  let watchdog: ReturnType<typeof setTimeout> | null = null
+  const finish = () => {
+    if (finished) return
+    finished = true
+    if (watchdog) clearTimeout(watchdog)
     if (gen !== generation) return
     releaseHeld(task.id)
     setTimeout(() => pump(gen), RESOLVE_BEAT_MS)
-  })
+  }
+  // A resolve whose animation never reports back must not keep the spell on the stack.
+  watchdog = setTimeout(finish, RESOLVE_WATCHDOG_MS)
+  task.run(finish)
 }
 
 /**
@@ -98,6 +125,12 @@ function pump(gen: number) {
  * came back to the stack before its turn.
  */
 export function enqueueStackResolve(id: string, run: ResolveRun, skip?: () => void) {
+  if (queue.length >= MAX_RESOLVE_QUEUE) {
+    // A burst of old departures (reconnect, hidden tab) would keep the stack showing them for
+    // seconds; the board already moved on, so drop the display instead of animating the backlog.
+    if (!(id in current)) releaseHeld(id)
+    return
+  }
   queue.push({ id, run, skip })
   if (!busy) pump(generation)
 }
@@ -132,13 +165,56 @@ export function clearStackHold() {
   notify()
 }
 
+export interface StackHoldSnapshot {
+  shown: { id: string; name: string }[]
+  held: { id: string; name: string }[]
+  queued: number
+  busy: boolean
+}
+
+function nameOf(card: CardView): string {
+  return String(card.displayName ?? card.name ?? '').slice(0, 80)
+}
+
+/** What the stack is showing versus what the game's stack says, for a bug report. */
+export function stackHoldSnapshot(): StackHoldSnapshot {
+  return {
+    shown: shownIds.flatMap((id) => {
+      const card = current[id] ?? held.get(id)
+      return card ? [{ id, name: nameOf(card) }] : []
+    }),
+    held: [...held.entries()].map(([id, card]) => ({ id, name: nameOf(card) })),
+    queued: queue.length,
+    busy,
+  }
+}
+
+/**
+ * FX-15: the view this stack belongs to is being dropped for an unrelated one. Clearing the hold
+ * is not enough on its own, because the next update would still be read against the stack that is
+ * being left behind and would hold every object of it that the new one does not have.
+ */
+export function forgetStackHold() {
+  forgotten = true
+  resetStackHold()
+  notify()
+}
+
+function takeForgotten(): boolean {
+  const was = forgotten
+  forgotten = false
+  return was
+}
+
 /**
  * The stack as it is shown: the game's stack plus the spells still resolving, which stay
  * visible until their own resolution ends.
  */
 export function useDisplayedStack(game: { stack?: Stack } | null, gameId: string | null): Stack {
   const prevRef = useRef<Stack>(EMPTY)
-  const gameIdRef = useRef<string | null>(gameId)
+  // `undefined` until the first render: a fresh screen drops whatever the previous one held, even
+  // when it comes back with the same game id (a remount would otherwise show a resolved spell).
+  const gameIdRef = useRef<string | null | undefined>(undefined)
   // The store takes the next game's id on START_GAME, before that game's first view: until that
   // view comes, the view on screen is the last one of the game before (the next game of a match).
   // Its stack is not this game's, or its spells would be held as resolving once the new view
@@ -146,8 +222,11 @@ export function useDisplayedStack(game: { stack?: Stack } | null, gameId: string
   const viewBeforeRef = useRef<object | null>(null)
   const next = game?.stack ?? EMPTY
   useMemo(() => {
-    if (!game || gameIdRef.current !== gameId) {
-      viewBeforeRef.current = gameIdRef.current !== gameId ? game : null
+    const forgetting = takeForgotten()
+    if (!game || gameIdRef.current !== gameId || forgetting) {
+      // A fresh screen (no id yet) shows this game's view; only a change of game leaves one behind.
+      const gameChanged = gameIdRef.current !== undefined && gameIdRef.current !== gameId
+      viewBeforeRef.current = gameChanged ? game : null
       gameIdRef.current = gameId
       prevRef.current = EMPTY
       resetStackHold()

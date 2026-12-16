@@ -33,6 +33,7 @@ import { isRollbackPending } from './actions'
 import { applyRollbackOutcome } from './rollbackVote'
 import { endUndoPreview, ingestUndoPreview, noteLiveGameView } from './undoPreview'
 import { syncSharedArt } from './sharedArtSync'
+import { endLibraryPlan } from './libraryPlanRunner'
 
 export function handleMessage(msg: ProxyMessage) {
   switch (msg.type) {
@@ -46,7 +47,8 @@ export function handleMessage(msg: ProxyMessage) {
       break
     }
     case 'disconnected':
-      setState({ link: 'ok', linkAttempt: 0, phase: 'idle', connecting: false, game: null, gameId: null, gameChatId: null, tableChatId: null, tableChatTableId: null, tournamentChatId: null, tournamentChatTournamentId: null, playableIds: [], playableWindow: null, combat: null, feedback: null, lobby: null, roomChatId: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, undoPreview: null, resumingGameId: null, turnRecap: null, enteredThisTurn: {}, elimination: null })
+      endLibraryPlan()
+      setState({ link: 'ok', linkAttempt: 0, phase: 'idle', connecting: false, game: null, gameId: null, undoPreview: null, gameChatId: null, tableChatId: null, tableChatTableId: null, tournamentChatId: null, tournamentChatTournamentId: null, playableIds: [], playableWindow: null, combat: null, feedback: null, lobby: null, roomChatId: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, resumingGameId: null, turnRecap: null, enteredThisTurn: {}, elimination: null })
       break
     case 'info':
       addLog('servidor', msg.message)
@@ -110,13 +112,16 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
     return
   }
 
-  // Guard: If we are in the lobby, ignore in-flight trailing game events from closed/stopped games.
-  // Excepción: el replay de una partida que acabamos de re-unir (joinGame tras
-  // recarga/desconexión) llega con phase='lobby' y es justo lo que hay que aplicar.
+  // Guard: If we are in the lobby or in another table's waiting room, ignore in-flight trailing game
+  // events from closed/stopped games. Excepción: el replay de una partida que acabamos de re-unir
+  // (joinGame tras recarga/desconexión) llega con phase='lobby' y es justo lo que hay que aplicar.
   const restoringGame = !!s.resumingGameId && objectId === s.resumingGameId
-  if (s.phase === 'lobby' && isGameEvent && !restoringGame && method !== 'START_GAME' && method !== 'WATCHGAME') {
+  const awayFromTheGame = s.phase === 'lobby' || s.phase === 'staging'
+  if (awayFromTheGame && isGameEvent && !restoringGame && method !== 'START_GAME' && method !== 'WATCHGAME') {
     return
   }
+
+  if ((method === 'START_GAME' || method === 'GAME_INIT') && objectId && s.libraryPlan && objectId !== s.libraryPlan.gameId) endLibraryPlan()
 
   const embeddedGame = gameViewFrom(data)
   if (embeddedGame) {
@@ -175,7 +180,7 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
       addLog('partida', 'Espectador: el servidor envió la vista en caché del inicio de la partida; sincronizando con el estado en vivo…')
     } else if (!stale || rollbackRestored) {
       if (objectId) noteGameEvent(objectId, messageId, method === 'GAME_INIT')
-      dispatchGameSounds(currentGame, embeddedGame, method, s.settings.prioritySound)
+      dispatchGameSounds(currentGame, embeddedGame, method, s.settings.prioritySound, s.settings.smartStops)
       recordMatchStats(currentGame, embeddedGame, objectId ?? s.gameId ?? null)
       if (boardReset) resetTurnRecap(objectId ?? s.gameId ?? null)
       if (boardReset) forgetCommanderDamage()
@@ -221,10 +226,11 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
   if (method !== 'GAME_UPDATE' && method !== 'GAME_UPDATE_AND_INFORM') {
     setState({ events: [...s.events, { method, time: Date.now() }].slice(-12) })
   }
+  if (/^GAME_(SELECT|PLAY_|CHOOSE_|GET_|TARGET_AMOUNT|OVER)/.test(method) && getState().libraryPlan) endLibraryPlan()
   if (/^GAME_(?:SELECT|ASK|TARGET|CHOOSE_|PLAY_|GET_)/.test(method) && getState().waitingFor) {
     setState({ waitingFor: null })
   }
-  if (method !== 'GAME_ASK') {
+  if (method !== 'GAME_ASK' && !(method === 'GAME_TARGET' && getState().libraryPlan)) {
     const feedback = parseFeedback(method, objectId ?? s.gameId, data)
     if (feedback && !applyChoiceMemory(feedback, objectId ?? s.gameId, s)) {
       notifyFeedbackOpened(feedback)
@@ -261,7 +267,9 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
       handleGameUpdate(method, objectId, data, embeddedGame, s)
       break
     case 'WATCHGAME': {
-      handleWatchGame(objectId)
+      // The payload names the table being watched: the spectator waiting room needs it
+      // to describe the match while the first game view is on its way (LBY-33).
+      handleWatchGame(objectId, data)
       break
     }
     case 'GAME_INFORM':

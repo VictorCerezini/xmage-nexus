@@ -42,7 +42,7 @@ afterEach(() => {
 })
 
 describe('LlmUnreadyNote', () => {
-  it('LBY-33: in the desktop app, Claude has the steps and a Sign in button that opens the sign-in window', async () => {
+  it('LBY-36: in the desktop app, Claude has the steps and a Sign in button that opens the sign-in window', async () => {
     const invoke = inDesktopApp()
     note(claude)
     expect(screen.getByTestId('note').textContent).toContain('signed in with an API key')
@@ -59,7 +59,7 @@ describe('LlmUnreadyNote', () => {
     expect(screen.queryByTestId('note-window-failed')).toBeNull()
   })
 
-  it('LBY-33: a sign-in window that does not open says to run the command instead', async () => {
+  it('LBY-36: a sign-in window that does not open says to run the command instead', async () => {
     inDesktopApp(vi.fn().mockRejectedValue('Claude Code is not at C:\\gone\\claude.exe'))
     note(claude)
     fireEvent.click(screen.getByTestId('note-sign-in'))
@@ -67,7 +67,7 @@ describe('LlmUnreadyNote', () => {
     expect(screen.getByTestId('note-command').textContent).toBe(claude.signIn)
   })
 
-  it('LBY-33: in a browser, Claude has the steps to run the command and no Sign in button', () => {
+  it('LBY-36: in a browser, Claude has the steps to run the command and no Sign in button', () => {
     note(claude)
     expect(screen.queryByTestId('note-sign-in')).toBeNull()
     const steps = screen.getByTestId('note-steps').textContent ?? ''
@@ -76,7 +76,7 @@ describe('LlmUnreadyNote', () => {
     expect(screen.getByTestId('note-command').textContent).toBe(claude.signIn)
   })
 
-  it('LBY-33: a missing key keeps its own steps, with no Sign in button even in the desktop app', () => {
+  it('LBY-36: a missing key keeps its own steps, with no Sign in button even in the desktop app', () => {
     const invoke = inDesktopApp()
     const onRefresh = note(openCodeGo)
     expect(screen.queryByTestId('note-sign-in')).toBeNull()

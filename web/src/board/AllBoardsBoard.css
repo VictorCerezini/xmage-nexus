@@ -15,3 +15,47 @@
 .all-boards-board .pod-row--bottom {
   padding-right: var(--all-boards-dial-clearance);
 }
+
+/* The seat grid (once the 2×2 pod's, which upstream removed). The felt, vignette, grain and
+   dividers live in BoardShell.css. */
+.all-boards-board {
+  --card-w: 80px;
+}
+
+.all-boards-board .pod-row {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.all-boards-board .pod-cell {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* My cell gets a very subtle green glow at the bottom edge. */
+.all-boards-board .pod-cell--me::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 100%, rgb(var(--ok-rgb) / 0.07) 0%, transparent 65%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.all-boards-board .pod-cell--me > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* The cell sets the height, not BoardShell's row flex. */
+.all-boards-board .pod-row .opponent-zone,
+.all-boards-board .pod-row .player-zone {
+  height: 100%;
+  flex: unset;
+}

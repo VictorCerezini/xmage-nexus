@@ -6,7 +6,7 @@ import BoardDemo from './BoardDemo'
 import '../appearance/playmats.css'
 import './OptionPreview.css'
 
-export type OptionPreviewKind = 'handCost' | 'manaSource' | 'rendered' | 'boardFill' | 'boardSpotlight' | 'allBoards' | 'handRail' | 'handRow' | 'stackCaption'
+export type OptionPreviewKind = 'handCost' | 'manaSource' | 'rendered' | 'boardFill' | 'boardSpotlight' | 'allBoards' | 'handRail' | 'handRow' | 'handFan' | 'stackCaption'
 
 const HAND_SAMPLE = [
   { name: 'Shivan Dragon', cost: '{4}{R}{R}' },
@@ -86,16 +86,17 @@ function AllBoardsPreview({ on }: { on: boolean }) {
   )
 }
 
+/** BRD-6: the panel is the first column of the board, so it is the first column of its thumbnail. */
 function SpotlightPreview({ on }: { on: boolean }) {
   if (on) {
     return (
       <span className="opt-preview-spot">
-        <span className="opt-preview-spot-main" />
         <span className="opt-preview-spot-panel">
           <span className="opt-preview-spot-copy" />
           <span className="opt-preview-spot-copy" />
           <span className="opt-preview-spot-copy" />
         </span>
+        <span className="opt-preview-spot-main" />
       </span>
     )
   }
@@ -112,8 +113,10 @@ function SpotlightPreview({ on }: { on: boolean }) {
 }
 
 function HandRailPreview({ on }: { on: boolean }) {
+  // SET-16: with the rail on, the board makes room for it. Without this the column was drawn over
+  // the battlefield tiles and the miniature read as a row of cards lying on the table.
   return (
-    <span className="opt-preview-mat" aria-hidden="true">
+    <span className={`opt-preview-mat${on ? ' opt-preview-with-rail' : ''}`} aria-hidden="true">
       <span className="playmat-layer" data-playmat="abyss" />
       {on && (
         <span className="opt-preview-rail">
@@ -125,6 +128,30 @@ function HandRailPreview({ on }: { on: boolean }) {
         </span>
       )}
       <Tiles />
+    </span>
+  )
+}
+
+/** SET-16: the fan, which is how the hand is drawn when neither the column nor the row is chosen. */
+function HandFanPreview({ on }: { on: boolean }) {
+  const middle = (HAND_SAMPLE.length - 1) / 2
+  return (
+    <span className="opt-preview-mat" aria-hidden="true">
+      <span className="playmat-layer" data-playmat="abyss" />
+      <Tiles />
+      {on && (
+        <span className="opt-preview-fan">
+          {HAND_SAMPLE.map((card, i) => (
+            <span
+              key={card.name}
+              className="opt-preview-fan-card"
+              style={{ ['--fan-rot' as string]: `${(i - middle) * 12}deg`, ['--fan-lift' as string]: `${Math.abs(i - middle) * 3}px` }}
+            >
+              <Art name={card.name} />
+            </span>
+          ))}
+        </span>
+      )}
     </span>
   )
 }
@@ -164,6 +191,7 @@ export default function OptionPreview({ kind, on = true }: { kind: OptionPreview
       {kind === 'allBoards' && <AllBoardsPreview on={on} />}
       {kind === 'handRail' && <HandRailPreview on={on} />}
       {kind === 'handRow' && <HandRowPreview on={on} />}
+      {kind === 'handFan' && <HandFanPreview on={on} />}
       {kind === 'stackCaption' && <StackCaptionPreview on={on} />}
     </div>
   )

@@ -7,7 +7,7 @@ import { copyText } from '../../utils/clipboard'
 import { desktopInvoke } from '../../system/desktopApp'
 
 /** Why a model seat provider cannot play here yet and the command that fixes it: one that saves a missing key,
- *  or for a sign-in program (Claude Code) the subscription sign-in, which the desktop app can open (LBY-33). */
+ *  or for a sign-in program (Claude Code) the subscription sign-in, which the desktop app can open (LBY-36). */
 export default function LlmUnreadyNote({ id, entry, refreshing, onRefresh }: {
   id: string
   entry: LlmUnavailable

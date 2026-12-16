@@ -483,7 +483,7 @@ describe('Freeform Commander', () => {
     }
   }
 
-  it('DCK-32: takes 100 singleton cards with a commander, as Commander does', () => {
+  it('DCK-35: takes 100 singleton cards with a commander, as Commander does', () => {
     expect(FORMAT_CONFIGS.FreeformCommander).toMatchObject({
       minMain: 100, maxMain: 100, maxCopies: 1, isSingleton: true, hasCommander: true,
     })
@@ -495,7 +495,7 @@ describe('Freeform Commander', () => {
     expect(short.issues.some((i) => i.type === 'deck_size')).toBe(true)
   })
 
-  it('DCK-32: reports no ban list and no set legality, so an unreleased card is legal', () => {
+  it('DCK-35: reports no ban list and no set legality, so an unreleased card is legal', () => {
     // Scryfall marks every card of a set that is not out yet as not legal everywhere.
     const unreleased: CardStripMeta = { colorIdentity: ['G'], legalities: { commander: 'not_legal', vintage: 'banned' } }
     const metaMap = new Map<string, CardStripMeta>([

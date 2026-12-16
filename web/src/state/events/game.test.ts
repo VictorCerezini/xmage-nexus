@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { handleMessage } from '../eventHandler'
+import * as cmds from '../../net/commands'
 import { getState, setState } from '../state'
 import { clearActiveGame, loadActiveGame } from '../persistence'
 import { emptyCombat } from '../gameUtils'
 import { makeGameView, makePlayer } from '../../__fixtures__/gameViews'
 import { startCardFlight, getActiveFlights, clearFlights } from '../../board/flightManager'
-import type { CardView } from '../../net/types'
+import type { CardView, TableView } from '../../net/types'
 
 vi.mock('../../net/commands', () => ({
   joinGame: vi.fn().mockResolvedValue(null),
@@ -191,6 +192,67 @@ describe('game end and new game clear the pending prompt', () => {
     expect(getState().combat).toBeNull()
   })
 
+  it('GME-1: END_GAME_INFO of a won game keeps a match that goes on, though XMage marks the loser as left', () => {
+    const me = makePlayer({ playerId: 'p-me', name: 'Me', controlled: true })
+    const rival = makePlayer({ playerId: 'p-rival', name: 'Rival', hasLeft: true })
+    setState({
+      phase: 'game',
+      gameId: 'g-won',
+      game: makeGameView({ players: [me, rival], myPlayerId: 'p-me' }),
+    })
+
+    handleMessage({
+      type: 'event',
+      method: 'END_GAME_INFO',
+      messageId: 2,
+      objectId: 'g-won',
+      data: {
+        won: true,
+        gameInfo: 'You won the game on turn 12.',
+        matchInfo: 'You need one more win to win the match.',
+        wins: 1,
+        winsNeeded: 2,
+        matchView: { endTime: null },
+        players: [me, rival],
+      },
+    } as never)
+
+    expect(getState().phase).toBe('game')
+    expect(getState().gameId).toBe('g-won')
+    expect(getState().game).not.toBeNull()
+    expect(getState().gameEnd?.matchInfo).toMatch(/one more win/)
+  })
+
+  it('GME-1: END_GAME_INFO ends the match when the server closed it because the rival quit', () => {
+    const me = makePlayer({ playerId: 'p-me', name: 'Me', controlled: true })
+    const rival = makePlayer({ playerId: 'p-rival', name: 'Rival', hasLeft: true })
+    setState({
+      phase: 'game',
+      gameId: 'g-alone',
+      game: makeGameView({ players: [me, rival], myPlayerId: 'p-me' }),
+    })
+
+    handleMessage({
+      type: 'event',
+      method: 'END_GAME_INFO',
+      messageId: 2,
+      objectId: 'g-alone',
+      data: {
+        won: true,
+        gameInfo: 'You won the game on turn 5.',
+        matchInfo: 'You won the match!',
+        additionalInfo: 'Rival has quit the match. ',
+        matchView: { endTime: '2026-12-12T10:23:08Z' },
+        players: [me, rival],
+      },
+    } as never)
+
+    expect(getState().phase).toBe('lobby')
+    expect(getState().gameId).toBeNull()
+    expect(getState().game).toBeNull()
+    expect(getState().gameEnd).not.toBeNull()
+  })
+
   it('START_GAME for another game clears the previous game prompt', () => {
     leavePendingPrompt('g-old')
     handleMessage({ type: 'event', method: 'START_GAME', messageId: 2, data: { gameId: 'g-new', tableName: 'T' } } as never)
@@ -198,5 +260,81 @@ describe('game end and new game clear the pending prompt', () => {
     expect(getState().feedback).toBeNull()
     expect(getState().playableIds).toEqual([])
     expect(getState().combat).toBeNull()
+  })
+})
+
+describe('WATCHGAME keeps the watched table (LBY-33)', () => {
+  const COMMANDER_TABLE: TableView = {
+    tableId: 'table-commander',
+    tableName: 'Epic Commander Pod',
+    controllerName: 'Bob',
+    gameType: 'Commander Free For All',
+    deckType: 'Constructed - Commander',
+    additionalInfoShort: '',
+    additionalInfoFull: '',
+    createTime: 0,
+    tableState: 'DUELING',
+    skillLevel: 'CASUAL',
+    tableStateText: 'Dueling',
+    seatsInfo: '4/4',
+    isTournament: false,
+    seats: [0, 1, 2, 3].map((i) => ({ playerName: `P${i}`, seatIndex: i, playerType: 'HUMAN' as const })),
+    games: ['g-watch'],
+    quitRatio: '0%',
+    minimumRating: '0',
+    limited: false,
+    rated: false,
+    passworded: false,
+    spectatorsAllowed: true,
+  }
+
+  beforeEach(() => {
+    clearActiveGame()
+    vi.mocked(cmds.watchGame).mockClear()
+    setState({
+      phase: 'lobby',
+      gameId: null,
+      game: null,
+      watchingTable: null,
+      lobby: { type: 'lobby', tables: [COMMANDER_TABLE] } as never,
+    })
+  })
+
+  afterEach(() => {
+    setState({ phase: 'lobby', gameId: null, watchingTable: null, lobby: null })
+  })
+
+  const watchGameEvent = (data: unknown) => ({
+    type: 'event', method: 'WATCHGAME', messageId: 1, objectId: 'g-watch', data,
+  })
+
+  it('LBY-33: resolves the table from the callback payload', () => {
+    handleMessage(watchGameEvent({ currentTableId: 'table-commander', parentTableId: null }) as never)
+
+    expect(getState().phase).toBe('spectating_pending')
+    expect(getState().watchingTable?.tableId).toBe('table-commander')
+    expect(getState().watchingTable?.seats).toHaveLength(4)
+  })
+
+  it('LBY-33: falls back to the parent table of a tournament sub-table', () => {
+    handleMessage(watchGameEvent({ currentTableId: 'sub-table-unknown', parentTableId: 'table-commander' }) as never)
+
+    expect(getState().watchingTable?.tableId).toBe('table-commander')
+  })
+
+  it('LBY-33: keeps the table the lobby already set when the payload names none', () => {
+    setState({ phase: 'spectating_pending', watchingTable: COMMANDER_TABLE })
+
+    handleMessage(watchGameEvent({}) as never)
+
+    expect(getState().watchingTable?.tableId).toBe('table-commander')
+  })
+
+  it('LBY-33: does not watch again the game it already watches', () => {
+    handleMessage(watchGameEvent({ currentTableId: 'table-commander' }) as never)
+    expect(cmds.watchGame).toHaveBeenCalledTimes(1)
+
+    handleMessage(watchGameEvent({ currentTableId: 'table-commander' }) as never)
+    expect(cmds.watchGame).toHaveBeenCalledTimes(1)
   })
 })

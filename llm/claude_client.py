@@ -188,7 +188,7 @@ def read_auth_status():
 
 
 def sign_in_command(claude):
-    """LBY-33: the PowerShell line that signs this Claude Code in with the subscription, where model seats look.
+    """LBY-36: the PowerShell line that signs this Claude Code in with the subscription, where model seats look.
     clean_env drops CLAUDE_CONFIG_DIR, so when this computer sets one the line drops it too: otherwise the login
     would land in that folder, which model seats never read."""
     line = "& '" + str(claude).replace("'", "''") + "' auth login --claudeai"

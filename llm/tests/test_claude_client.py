@@ -146,7 +146,7 @@ def test_catalog_rejects_other_authentication_modes(status, fake_claude, monkeyp
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     with pytest.raises(paths.SignInError, match="auth login --claudeai") as caught:
         claude_client.read_catalog(status)
-    # LBY-33: the app gets the command to copy, its shell, and the program its Sign in window runs
+    # LBY-36: the app gets the command to copy, its shell, and the program its Sign in window runs
     assert caught.value.command == f"& '{fake_claude}' auth login --claudeai"
     assert caught.value.shell == "PowerShell"
     assert caught.value.program == str(fake_claude)

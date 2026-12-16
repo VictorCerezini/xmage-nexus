@@ -87,7 +87,7 @@ export const ENGINE_VIEW_REGISTRY: EngineViewRegistryRow[] = [
   { id: 'PlayerView.canGainLife', view: 'PlayerView', field: 'canGainLife', impacto: 'bajo', decision: 'accepted', causa: 'a global restriction (effects that forbid gaining life); no channel' },
   { id: 'PlayerView.canLoseLife', view: 'PlayerView', field: 'canLoseLife', impacto: 'bajo', decision: 'accepted', causa: 'a global restriction (effects that forbid losing life); no channel' },
   { id: 'PlayerView.canPlotFromTopOfLibrary', view: 'PlayerView', field: 'canPlotFromTopOfLibrary', impacto: 'bajo', decision: 'accepted', causa: 'the Plot offer travels in canPlayObjects' },
-  { id: 'PlayerView.commandersIds', view: 'PlayerView', field: 'commandersIds', impacto: 'nulo', decision: 'duplicado', causa: 'the commanders arrive in commandList and in CommanderDamageMatrix' },
+  { id: 'PlayerView.commandersIds', view: 'PlayerView', field: 'commandersIds', impacto: 'nulo', decision: 'duplicado', causa: 'the commanders arrive in commandList and in CommanderDamageDropdown' },
   { id: 'PlayerView.dateLastAddedToStack', view: 'PlayerView', field: 'dateLastAddedToStack', impacto: 'nulo', decision: 'bookkeeping', causa: 'internal priority timestamp' },
   { id: 'PlayerView.designations', view: 'PlayerView', field: 'designations', impacto: 'nulo', decision: 'rendered', ref: 'web/src/game/MechanicsTray.tsx:142', causa: 'they arrive as designationNames (PlayerView.java:156-158) and are drawn in MechanicsTray/PlayerInfoBar' },
   { id: 'PlayerView.draws', view: 'PlayerView', field: 'draws', impacto: 'nulo', decision: 'bookkeeping', causa: 'internal draw flag for the turn' },

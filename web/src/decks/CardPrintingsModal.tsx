@@ -7,6 +7,7 @@ import DialogShell from '../ui/DialogShell'
 import { useTranslation } from '../i18n'
 import { scryfallFetch } from '../cards/scryfallClient'
 import { CustomCardArtSection } from './CustomCardArtSection'
+import { xmagePrintingsOf } from './xmageCatalog'
 import './CardPrintingsModal.css'
 
 export interface CardPrinting {
@@ -50,7 +51,7 @@ export function CardPrintingsModal({
   cardName: string
   currentSet: string
   currentNumber: string
-  onSelectPrinting: (setCode: string, cardNumber: string) => void
+  onSelectPrinting: (setCode: string, cardNumber: string, onServer: boolean) => void
   onClose: () => void
   /** During a match, when this card's art was changed: puts its default art back (`hint` says which). */
   restoreDefault?: { hint: string; onRestore: () => void }
@@ -62,6 +63,22 @@ export function CardPrintingsModal({
   const [printings, setPrintings] = useState<CardPrinting[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // The printings the server's XMage release has (null: no proxy). Nothing is marked by it (CRD-7):
+  // it only says whether a pick can also go out with the deck (DCK-32).
+  const [onServer, setOnServer] = useState<Set<string> | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setOnServer(null)
+    void xmagePrintingsOf(cardName).then((list) => {
+      if (cancelled || !list) return
+      setOnServer(new Set(list.map((p) => `${p.setCode.toUpperCase()}|${p.cardNumber}`)))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [cardName])
+
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -163,8 +180,9 @@ export function CardPrintingsModal({
                     className={`printing-card-item ${isSelected ? 'selected' : ''}`}
                     onClick={() => {
                       // Any Scryfall printing works: the image comes from Scryfall, and other
-                      // players get the choice through the game chat (cards/sharedArt.ts).
-                      onSelectPrinting(p.set, p.collectorNumber)
+                      // players get the choice through the game chat (cards/sharedArt.ts). One the
+                      // server has also goes out with the deck (DCK-32).
+                      onSelectPrinting(p.set, p.collectorNumber, !!onServer?.has(`${p.set}|${p.collectorNumber}`))
                       onClose()
                     }}
                   >

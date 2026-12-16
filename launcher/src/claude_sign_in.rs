@@ -1,4 +1,4 @@
-//! LBY-33: the window the Create Table screen's "Sign in" opens for Claude. It runs Claude Code's
+//! LBY-36: the window the Create Table screen's "Sign in" opens for Claude. It runs Claude Code's
 //! subscription sign-in (`auth login --claudeai`) the way model seats run Claude Code, so the login lands
 //! where they look, then says what to do next and stays open until Enter.
 

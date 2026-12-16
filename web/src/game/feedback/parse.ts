@@ -13,8 +13,10 @@ import {
   detectPlaneswalkerChoice,
   isDiscardMessage,
   isLibraryOrderPick,
+  libraryChainStep,
   isLondonBottoming,
   isMulliganAsk,
+  isDefenderPick,
   isStartingPlayerMessage,
   isTriggerOrderPick,
   isVotingAsk,
@@ -31,8 +33,10 @@ import {
   feedbackCardsFrom,
   multiAmountItems,
   optionEntries,
+  promptSourceIdOf,
   secondMessageOf,
   splitSourceSuffix,
+  splitBreakSuffix,
   stringValue,
   subMessageOf,
   targetOptions,
@@ -47,6 +51,19 @@ export function parseFeedback(
   objectId: string | null,
   raw: unknown,
   t: FeedbackTextFn = defaultText,
+): FeedbackPrompt | null {
+  const fp = parseFeedbackPrompt(method, objectId, raw, t)
+  if (!fp) return fp
+  const sourceId = promptSourceIdOf(asRecord(raw))
+  if (sourceId) fp.sourceId = sourceId
+  return fp
+}
+
+function parseFeedbackPrompt(
+  method: string,
+  objectId: string | null,
+  raw: unknown,
+  t: FeedbackTextFn,
 ): FeedbackPrompt | null {
   const data = asRecord(raw)
   const gameId = objectId ?? stringValue(data.gameId)
@@ -142,6 +159,7 @@ export function parseFeedback(
       // la fuente sustituido por "{this}"): REQUEST_AUTO_ANSWER_TEXT_YES/NO.
       const autoAnswerKey = stringValue(rawOpts.autoAnswerMessage)
       if (autoAnswerKey) ask.autoAnswerKey = autoAnswerKey
+      if (libraryChainStep(message) === 'grave-order-ask') ask.libraryStep = 'grave-order-ask'
       return ask
     }
     case 'GAME_TARGET': {
@@ -166,8 +184,17 @@ export function parseFeedback(
                 : t('game', 'choose_target')
       const chosenTargets = chosenTargetsOf(data)
       const fp = prompt(method, gameId, title, message, 'uuid', targetOptions(data, (index, id) => t('game', 'target_fallback', { index: String(index + 1), id: id.slice(0, 8) })), bounds, undefined, undefined, data.flag !== false && data.flag !== 'false', secondMessageOf(data), chosenTargets, undefined, cards, undefined, isMulliganLondon, isStartingPlayer, isVoting, undefined, undefined, isTriggerOrder, undefined, undefined, undefined, undefined, isOrderPick)
+      if (isDefenderPick(message)) {
+        // CMB-16: the engine asks this straight after an attacker is picked and will take nothing
+        // else until it is answered, so the prompt says so in its own words.
+        fp.isDefenderPick = true
+        fp.title = t('game', 'choose_defender')
+        fp.message = t('game', 'choose_defender_hint')
+      }
       const progress = targetProgress(message, chosenTargets)
       if (progress) fp.progress = progress
+      const libraryStep = libraryChainStep(message)
+      if (libraryStep && cards && cards.length > 0) fp.libraryStep = libraryStep
       const targetZone = targetZoneOf(data)
       if (targetZone) fp.targetZone = targetZone
       if (fp.required === false && !stringValue(asRecord(data.options)['UI.right.btn.text'])) fp.cancelable = true
@@ -254,7 +281,8 @@ export function parseFeedback(
     case 'GAME_CHOOSE_MODE': {
       const abilities = asRecord(raw)
       const rawChoices = abilities.choices ?? (Array.isArray(abilities.options) ? abilities.options : cleanChoices(abilities.options))
-      return prompt(method, gameId, t('game', 'choose_mode'), stringValue(abilities.message) ?? message, 'uuid', optionEntries(rawChoices), bounds)
+      const { message: modeMessage, sourceName } = splitBreakSuffix(stringValue(abilities.message) ?? message)
+      return prompt(method, gameId, t('game', 'choose_mode'), modeMessage, 'uuid', optionEntries(rawChoices), bounds, undefined, undefined, true, sourceName)
     }
     case 'GAME_CHOOSE_ONE': {
       const choices = optionEntries(data.choices ?? (Array.isArray(data.options) ? data.options : cleanChoices(data.options)))
@@ -278,10 +306,6 @@ export function parseFeedback(
     case 'GAME_CHOOSE_BETWEEN': {
       const choices = optionEntries(data.choices ?? (Array.isArray(data.options) ? data.options : cleanChoices(data.options)))
       return prompt(method, gameId, t('game', 'choose_between'), message, 'string', choices, bounds)
-    }
-    case 'GAME_CHOOSE_CARDS_ORDER': {
-      const cards = cardOptions(data.cardsView1 ?? cleanChoices(data.options))
-      return prompt(method, gameId, t('game', 'choose_order'), message, 'order', cards, bounds, undefined, undefined, true, undefined, undefined, undefined, feedbackCards(data))
     }
     case 'GAME_TARGET_AMOUNT': {
       return prompt(method, gameId, t('game', 'choose_target_amount'), message, 'integer', [], bounds)
