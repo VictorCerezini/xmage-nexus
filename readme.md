@@ -19,6 +19,13 @@
   </tr>
 </table>
 
+## What's new in 0.9.20
+
+- **Upstream 0.10.0 and 0.10.1 are in**: the new Arena board for every game, stack and prompt overlays, combat read by position, the new animations, card printings sent with your deck and best-of-three matches that go on after a win. Upstream's own notes are in "What's new in 0.10.1" and "What's new in 0.10.0" below.
+- **What this app keeps on top**: the all-boards view for games of 5 or more players, table zoom, Ctrl+Z look-back and take-back votes, each player's own card art, model seats and their chat.
+- **Gone with upstream's board**: the 2x2 pod layout, the table layout and the classic-interface switch. Every game now uses the Arena board, or the all-boards view when it is on.
+- **New components**: the proxy changed, so the app downloads its components again the first time it starts after the update.
+
 ## What's new in 0.9.19
 
 - **Model seats work with OpenCode 2.5**: after updating OpenCode to 2.5, OpenCode Zen and OpenCode Go said they listed no model this OpenCode version could play, and OpenRouter and GLM lost their reasoning levels. OpenCode 2.5 answers before it has loaded its model list; the app now waits until the list is ready before reading it.
